@@ -1,0 +1,461 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: VoiceMaster, Join to Create voice channels (aurora-bot src/commands/voicemaster/voicemaster.ts,
+  src/services/voicemaster/index.ts, prisma/schema.prisma VoiceMasterConfig, src/services/scripting/variables.ts,
+  src/framework/embeds.ts, src/framework/context.ts). Not a new commit: nothing showable has shipped since d62b1be
+  (public access, developer-only), so this is an older feature with no video yet (the 11-09 video only showed the
+  `voicemaster status` line, not Join to Create).
+  Look: "lit windows": deep teal-ink #0F2A33 and blush plaster #F1E2DA alternating by shot, one accent (cherry
+  #E8455A on dark, deep cherry #A81E34 on light). A flat block of four windows where a fourth one lights up on the
+  turn, a big Discord-style channel sidebar with people listed under voice channels and "4/4" style limit pills
+  that turn cherry when full, a cursor clicking Join to Create, a new channel row sliding in. Krona One for
+  headlines, Gabarito for the UI and copy, Kode Mono only for commands.
+  Facts checked in aurora-bot:
+    - voicemaster.ts `voicemaster setup` (alias `vm setup`), userPermissions administrator, botPermissions
+        manage_channels. Reply: ctx.success(`VoiceMaster is ready. Join <#join> to get your own channel, and use
+        <#interface> to control it.`) (+ a "Removed N channel(s)" sentence only when an earlier setup existed; this
+        is a first setup, so none).
+    - index.ts setupVoiceMaster: creates a category "Voice Channels", a voice channel "Join to Create" and a text
+        channel "interface" (everyone may not send) in it, and saves the category as config.categoryId.
+        Nothing existing is deleted on a first setup.
+    - index.ts createTempChannel: joining Join to Create makes a voice channel named from config.defaultName
+        (schema default "{user.name}'s channel"; variables.ts {user.name} = the username), placed in the saved
+        category, and moves the member into it. One channel per person.
+    - index.ts handleLeave: when no humans are left (humansIn filters out bots: "A music bot left behind does not
+        keep a channel alive") the channel is deleted ('VoiceMaster: channel empty').
+    - Discord lists text channels above voice channels inside a category, so #interface shows above Join to Create.
+    - embeds.ts successEmbed: COLORS.success #5BC98C, icon then the sentence. context.ts: a prefix command's
+        answer is a reply to the command message.
+  "Lowlight" is a made-up server; sol, mira, teo, wren, rook, vee, juniper, otto, pebble and okapi_22 are made-up
+  users. The voice limits (4, 2, 3) are the made-up server's own channel settings.
+  Sound: own sound (music/ is empty), 144 BPM (25 frames a beat), a half-time 72 BPM one-drop dub; every shot is a
+  whole number of beats (sound.py).
+-->
+<style>
+@font-face { font-family: 'Kr'; font-weight: 400; src: url('../../node_modules/@fontsource/krona-one/files/krona-one-latin-400-normal.woff2'); }
+@font-face { font-family: 'Gb'; font-weight: 400; src: url('../../node_modules/@fontsource/gabarito/files/gabarito-latin-400-normal.woff2'); }
+@font-face { font-family: 'Gb'; font-weight: 500; src: url('../../node_modules/@fontsource/gabarito/files/gabarito-latin-500-normal.woff2'); }
+@font-face { font-family: 'Gb'; font-weight: 600; src: url('../../node_modules/@fontsource/gabarito/files/gabarito-latin-600-normal.woff2'); }
+@font-face { font-family: 'Gb'; font-weight: 700; src: url('../../node_modules/@fontsource/gabarito/files/gabarito-latin-700-normal.woff2'); }
+@font-face { font-family: 'Km'; font-weight: 400; src: url('../../node_modules/@fontsource/kode-mono/files/kode-mono-latin-400-normal.woff2'); }
+
+:root { --ink: #0F2A33; --plas: #F1E2DA; --txt: #13232A; --ch: #E8455A; --chDk: #A81E34; --softLt: #6B5F5A; --softDk: #9FB4BB; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--plas); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--ink); color: var(--plas); }
+.light { background: var(--plas); color: var(--txt); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Kr'; font-weight: 400; letter-spacing: -0.02em; }
+.line { display: block; overflow: hidden; padding: 0.04em 0 0.12em; margin-bottom: -0.08em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { font-family: 'Gb'; font-weight: 700; font-size: 34px; letter-spacing: 0.16em; text-transform: uppercase; position: absolute; left: 0; right: 0; text-align: center; padding-left: 0.16em; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-family: 'Gb'; font-weight: 600; font-size: 52px; line-height: 1.25; }
+
+/* generic Discord-style channel sidebar (no Discord logo or wordmark) */
+.side { position: absolute; left: 60px; width: 960px; background: #2B2D31; border-radius: 10px; overflow: hidden; font-family: 'Gb'; color: #949BA4; }
+.dark .side { box-shadow: 0 0 0 3px #2E4A54; }
+.side .srv { height: 96px; display: flex; align-items: center; padding: 0 34px; font-size: 38px; font-weight: 700; color: #F2F3F5; border-bottom: 2px solid #1F2023; }
+.side .srv .chev { margin-left: auto; width: 30px; height: 30px; }
+.side .rows { padding: 10px 18px 22px; }
+.cat { display: flex; align-items: center; gap: 10px; height: 64px; padding: 14px 10px 0; font-size: 27px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #949BA4; }
+.cat svg { width: 22px; height: 22px; }
+.chn { display: flex; align-items: center; gap: 18px; height: 70px; padding: 0 18px; border-radius: 8px; font-size: 36px; font-weight: 500; color: #949BA4; white-space: nowrap; position: relative; }
+.chn.on { background: #404249; color: #F2F3F5; }
+.chn.hov { background: #35373C; color: #DBDEE1; }
+.chn .ic { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 600; }
+.chn .ic svg { width: 36px; height: 36px; }
+.lim { margin-left: auto; display: flex; font-size: 24px; font-weight: 700; border-radius: 6px; overflow: hidden; }
+.lim span { padding: 3px 10px; background: #1E1F22; color: #B5BAC1; }
+.lim span + span { background: #3F4147; }
+.lim.full span { background: var(--ch); color: #fff; }
+.lim.full span + span { background: #B8344A; }
+.mem { display: flex; align-items: center; gap: 16px; height: 58px; padding: 0 18px 0 72px; font-size: 32px; font-weight: 500; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.mem .mav { width: 42px; height: 42px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; color: #fff; overflow: hidden; }
+.mem .mav img { width: 100%; height: 100%; display: block; }
+.mem .app { font-size: 18px; }
+.gone { overflow: hidden; }
+
+/* generic Discord-style chat */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 10px; overflow: hidden;
+        font-family: 'Gb'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 92px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 600; }
+.chat .top .name { font-size: 37px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 29px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; font-weight: 500; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 14px; }
+.msg { padding: 11px 32px; overflow: hidden; position: relative; }
+.msg .row { display: flex; gap: 24px; }
+.av { width: 82px; height: 82px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 36px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: center; gap: 12px; }
+.who { font-size: 36px; font-weight: 700; color: #F2F3F5; }
+.app { font-size: 20px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px; }
+.time { font-size: 26px; color: #949BA4; font-weight: 500; }
+.text { font-size: 39px; line-height: 1.34; color: #DBDEE1; margin-top: 3px; font-weight: 400; }
+.text.cmd { font-family: 'Km'; font-weight: 400; font-size: 34px; line-height: 1.45; }
+.mention { background: rgba(88, 101, 242, 0.3); color: #C9CDFB; border-radius: 4px; padding: 0 6px; font-weight: 600; font-family: 'Gb'; white-space: nowrap; }
+.mention svg { width: 30px; height: 30px; vertical-align: -4px; margin-right: 4px; }
+.embed { margin-top: 8px; background: #2B2D31; border-radius: 5px; border-left: 8px solid #5BC98C; padding: 20px 26px 22px; max-width: 840px; font-size: 37px; line-height: 1.42; font-weight: 400; }
+.embed .st { display: flex; gap: 14px; align-items: flex-start; }
+.embed .st > svg { width: 40px; height: 40px; flex: none; margin-top: 6px; }
+.ref { display: flex; align-items: center; gap: 10px; height: 40px; margin-left: 41px; padding-left: 64px; position: relative; font-size: 28px; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.ref::before { content: ''; position: absolute; left: 0; top: 19px; width: 52px; height: 24px; border-left: 4px solid #4E5058; border-top: 4px solid #4E5058; border-top-left-radius: 12px; }
+.ref .mini { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; }
+.ref .rn { font-weight: 700; color: #DBDEE1; }
+.ref .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; font-family: 'Km'; font-size: 26px; }
+.input { flex: none; margin: 0 22px 22px; min-height: 92px; background: #383A40; border-radius: 10px; display: flex; align-items: center; gap: 20px; padding: 16px 24px; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+.ph { font-size: 34px; color: #6D6F78; white-space: nowrap; overflow: hidden; font-weight: 400; }
+.typed { font-family: 'Km'; font-weight: 400; font-size: 34px; color: #DBDEE1; line-height: 1.45; }
+.caret { display: inline-block; width: 3px; height: 38px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+
+.cursor { position: absolute; width: 58px; height: 58px; left: 0; top: 0; pointer-events: none; }
+.cursor svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.block { position: absolute; left: 50%; width: 560px; height: 640px; margin-left: -280px; }
+.block svg { width: 100%; height: 100%; display: block; }
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.pills { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pill { font-family: 'Km'; font-weight: 400; font-size: 42px; padding: 18px 34px; white-space: nowrap; border-radius: 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Kr'; font-weight: 400; font-size: 92px; letter-spacing: -0.02em; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark) -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:60px;font-size:104px;line-height:1.1">
+    <span class="line"><span>3 voice</span></span>
+    <span class="line"><span>channels.</span></span>
+    <span class="line"><span style="color:var(--ch)">All full.</span></span>
+  </div>
+  <div class="side" id="side0" style="top:480px"></div>
+  <div class="sub" id="sub0" style="top:1640px;color:var(--softDk)">mira and teo had nowhere to go.</div>
+</section>
+
+<!-- 1 turn (light) -->
+<section class="shot light" id="s1">
+  <div class="block" id="block1" style="top:300px"></div>
+  <div class="head" style="top:1060px;font-size:104px;line-height:1.12">
+    <span class="line"><span>Everyone gets</span></span>
+    <span class="line"><span style="color:var(--chDk)">their own.</span></span>
+  </div>
+</section>
+
+<!-- 2 command (dark) -->
+<section class="shot dark" id="s2">
+  <div class="kicker" style="top:250px;color:var(--ch)">Lowlight, 21:36</div>
+  <div class="chat" id="chat2" style="top:330px;height:1140px"></div>
+  <div class="sub" id="sub2" style="top:1550px;color:var(--softDk)">It builds the channels for you.</div>
+</section>
+
+<!-- 3 result (light) -->
+<section class="shot light" id="s3">
+  <div class="kicker" style="top:200px;color:var(--chDk)">One minute later</div>
+  <div class="side" id="side3" style="top:280px"></div>
+  <div class="sub" id="sub3" style="top:1640px;color:var(--softLt)">Join once. It's yours.</div>
+  <div class="cursor" id="cur3"></div>
+</section>
+
+<!-- 4 fact (dark) -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:440px;font-size:112px;line-height:1.12">
+    <span class="line"><span>Empty?</span></span>
+    <span class="line"><span style="color:var(--ch)">It's gone.</span></span>
+  </div>
+  <div class="side" id="side4" style="top:820px"></div>
+  <div class="sub" id="sub4" style="top:1410px;color:var(--softDk)">Bots left behind don't count.</div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:470px">
+  <div class="kicker" style="top:780px;color:var(--chDk)">Built into Kaivor</div>
+  <div class="head" style="top:838px;font-size:96px;line-height:1.1">
+    <span class="line"><span>VoiceMaster</span></span>
+  </div>
+  <div class="sub" id="tag5" style="top:985px;color:var(--softLt);font-size:44px">Join to Create voice channels</div>
+  <div class="pills" id="pills5" style="top:1100px"><span class="pill" style="background:var(--ink);color:var(--plas)">,voicemaster setup</span></div>
+  <div class="url" style="top:1240px;color:var(--txt)" id="url5">kaivor.space</div>
+</section>
+
+<script>
+const FPS = 60;
+const BEAT_FRAMES = 25;
+const BEAT = BEAT_FRAMES / FPS;           // 0.41667 s, 144 BPM (a half-time 72 BPM one-drop)
+const beats = [8, 3, 9, 12, 7, 8];
+const names = ['hook', 'turn', 'command', 'result', 'fact', 'end'];
+window.VIDEO = { fps: FPS, bpm: 60 / BEAT, shots: beats.map((b, i) => ({ name: names[i], seconds: b * BEAT_FRAMES / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const U = {
+  sol:     { name: 'sol', bg: '#3E7A6B', i: 'S', color: '#E8455A' },
+  mira:    { name: 'mira', bg: '#8A5A9E', i: 'M' },
+  teo:     { name: 'teo', bg: '#B0643A', i: 'T' },
+  wren:    { name: 'wren', bg: '#4F7A8C', i: 'W' },
+  rook:    { name: 'rook', bg: '#7B5E8E', i: 'R' },
+  vee:     { name: 'vee', bg: '#A06B3C', i: 'V' },
+  juniper: { name: 'juniper', bg: '#4E8A5C', i: 'J' },
+  otto:    { name: 'otto', bg: '#8C5A5A', i: 'O' },
+  pebble:  { name: 'pebble', bg: '#5A6E9C', i: 'P' },
+  okapi:   { name: 'okapi_22', bg: '#9C7A3E', i: 'O' },
+  bot:     { name: 'Kaivor', bot: true, app: true },
+};
+
+const SPK = '<svg viewBox="0 0 24 24"><path d="M11.4 4.3 6.9 8H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.9l4.5 3.7a.6.6 0 0 0 1-.5V4.8a.6.6 0 0 0-1-.5Z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18.3 6a8.4 8.4 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const CHEV = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>';
+const CURSOR = '<svg viewBox="0 0 24 24"><path d="M4 2.5v17.2l4.6-4.4 3 6.6 3.1-1.4-3-6.5h6.4Z" fill="#fff" stroke="#13232A" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+
+const vch = (name) => `<span class="mention">${SPK.replace('<svg', '<svg style="color:#C9CDFB"')}${name}</span>`;
+const tch = (name) => `<span class="mention">#${name}</span>`;
+const ok = (html) => `<div class="embed"><div class="st">${CHECK}<div>${html}</div></div></div>`;
+
+// ---- Kaivor's words, copied from aurora-bot ----
+const CMD = ',voicemaster setup';
+// voicemaster.ts setup: ctx.success(`VoiceMaster is ready. Join <#join> to get your own channel, and use <#interface> to control it.`)
+const R_READY = ok(`VoiceMaster is ready. Join ${vch('Join to Create')} to get your own channel, and use ${tch('interface')} to control it.`);
+
+// ---- sidebar ----
+// items: {cat}, {ch, voice, lim:[n,max], on, hov, k}, {mem: userKey, k}; each may carry `h` (0..1 height) and `o` (opacity)
+function memHTML(key) {
+  const u = U[key];
+  const av = u.bot ? `<div class="mav"><img src="../../assets/icon-512.png"></div>` : `<div class="mav" style="background:${u.bg}">${u.i}</div>`;
+  return `${av}<span>${u.name}</span>${u.app ? '<span class="app">APP</span>' : ''}`;
+}
+function sideHTML(server, items) {
+  const rows = items.map((it) => {
+    const st = [];
+    if (it.h !== undefined) st.push(`height:${(it.mem ? 58 : 70) * it.h}px`);
+    if (it.o !== undefined) st.push(`opacity:${it.o}`);
+    if (it.x) st.push(`transform:translateX(${it.x}px)`);
+    const style = st.length ? ` style="${st.join(';')}"` : '';
+    if (it.cat) return `<div class="cat">${CHEV}<span>${it.cat}</span></div>`;
+    if (it.mem) return `<div class="mem gone"${style}>${memHTML(it.mem)}</div>`;
+    const ic = it.voice ? SPK : '#';
+    const lim = it.lim ? `<span class="lim${it.lim[0] >= it.lim[1] ? ' full' : ''}"><span>${String(it.lim[0]).padStart(2, '0')}</span><span>${String(it.lim[1]).padStart(2, '0')}</span></span>` : '';
+    return `<div class="chn gone${it.on ? ' on' : ''}${it.hov ? ' hov' : ''}"${it.k ? ` data-k="${it.k}"` : ''}${style}><span class="ic">${ic}</span><span>${it.ch}</span>${lim}</div>`;
+  }).join('');
+  return `<div class="srv">${server}<span class="chev">${CHEV}</span></div><div class="rows">${rows}</div>`;
+}
+
+// ---- chat ----
+function msgHTML(m) {
+  const u = U[m.u];
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.app ? '<span class="app">APP</span>' : '';
+  let ref = '';
+  if (m.ref) {
+    const r = U[m.ref.u];
+    ref = `<div class="ref"><span class="mini" style="background:${r.bg}">${r.i}</span><span class="rn"${r.color ? ` style="color:${r.color}"` : ''}>${r.name}</span><span class="rt">${m.ref.html}</span></div>`;
+  }
+  let content = '';
+  if (m.html) content += `<div class="text${m.cmd ? ' cmd' : ''}">${m.html}</div>`;
+  else if (m.text) content += `<div class="text">${esc(m.text)}</div>`;
+  if (m.extra) content += m.extra;
+  const who = `<span class="who"${u.color ? ` style="color:${u.color}"` : ''}>${u.name}</span>`;
+  return `<div class="msg">${ref}<div class="row">${av}<div class="body"><div class="meta">${who}${app}<span class="time">${m.time}</span></div>${content}</div></div></div>`;
+}
+function renderChat(el, t, msgs, opts = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const head = `<span class="hash">#</span><span class="name">${opts.channel}</span>${opts.topic ? `<span class="topic">${opts.topic}</span>` : ''}`;
+  const typed = opts.typed || '';
+  const input = `<div class="input"><span class="plus">+</span>${typed
+    ? `<span class="typed">${esc(typed)}${opts.caret ? '<span class="caret"></span>' : ''}</span>`
+    : `<span class="ph">Message #${opts.channel}</span>`}</div>`;
+  el.innerHTML = `<div class="top">${head}</div><div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${input}`;
+  if (newest && newest.at >= 0) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+// ---- a flat block of four windows; lit: how far the fourth window has come on ----
+function blockSVG(lit) {
+  const wall = '#13232A', win = '#2C4650', on = '#F1E2DA', acc = '#A81E34';
+  const W = (x, y, fill) => `<rect x="${x}" y="${y}" width="150" height="170" rx="6" fill="${fill}"/>
+    <rect x="${x + 72}" y="${y}" width="6" height="170" fill="${wall}"/><rect x="${x}" y="${y + 82}" width="150" height="6" fill="${wall}"/>`;
+  const fourth = lit <= 0 ? win : acc;
+  return `<svg viewBox="0 0 560 640">
+    <rect x="70" y="60" width="420" height="560" fill="${wall}"/>
+    <rect x="40" y="40" width="480" height="34" fill="${wall}"/>
+    <rect x="70" y="600" width="420" height="20" fill="#0B1C22"/>
+    ${W(115, 120, '#3D5A64')}${W(295, 120, '#3D5A64')}${W(115, 360, '#3D5A64')}
+    <g opacity="${0.35 + 0.65 * lit}">${W(295, 360, fourth)}</g>
+    <g fill="${on}" opacity="0.92">
+      <circle cx="160" cy="190" r="16"/><rect x="142" y="210" width="36" height="22" rx="10"/>
+      <circle cx="226" cy="186" r="15"/><rect x="209" y="205" width="34" height="27" rx="10"/>
+      <circle cx="340" cy="190" r="16"/><rect x="322" y="210" width="36" height="22" rx="10"/>
+      <circle cx="396" cy="190" r="16"/><rect x="378" y="210" width="36" height="22" rx="10"/>
+      <circle cx="190" cy="430" r="16"/><rect x="172" y="450" width="36" height="22" rx="10"/>
+    </g>
+    <g fill="${on}" opacity="${lit}"><circle cx="370" cy="${430 + (1 - lit) * 14}" r="17"/><rect x="351" y="${451 + (1 - lit) * 14}" width="38" height="24" rx="10"/></g>
+  </svg>`;
+}
+
+function lines(sec, sel, t, start, gap) {
+  sec.querySelectorAll(sel + ' .line > span').forEach((s, i) => {
+    const e = out4(p(t, start + i * gap, 0.32));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function rise(id, t, a) {
+  const el = document.getElementById(id), q = out4(p(t, a, 0.3));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * 24}px)`;
+}
+// an item that grows in (from h=0) at time a
+const grow = (it, t, a, d = 0.22) => { const e = out4(p(t, a, d)); return { ...it, h: e, o: e, x: (1 - e) * -20 }; };
+// an item that shrinks away at time a
+const shrink = (it, t, a, d = 0.22) => { const e = out4(p(t, a, d)); return { ...it, h: 1 - e, o: 1 - e }; };
+
+// ---- timings (seconds within the shot), on the beat grid; sound.py uses the same beats ----
+const H_J = [B(1), B(2), B(3)], H_SUB = B(5);
+const T_LIT = B(1);
+const C_TYPE = B(0.5), C_SEND = B(3), C_REPLY = B(4), C_SUB = B(6);
+const R_CLICK = B(2), R_IN = B(2.25), R_NEW = B(3), R_TEO = B(5), R_WREN = B(7), R_WNEW = B(8), R_SUB = B(9);
+const F_MIRA = B(1.5), F_TEO = B(2.5), F_SUB = B(3), F_GONE = B(4.25);
+window.T = { H_J, T_LIT, C_TYPE, C_SEND, C_REPLY, R_CLICK, R_IN, R_NEW, R_TEO, R_WREN, R_WNEW, F_MIRA, F_TEO, F_GONE };
+
+const S = [...document.querySelectorAll('.shot')];
+
+function hookItems(t) {
+  const n = H_J.filter((a) => t >= a).length;   // joins so far: one into each channel
+  const items = [
+    { cat: 'Text channels' },
+    { ch: 'general' },
+    { ch: 'clips' },
+    { cat: 'Hangout' },
+    { ch: 'Lounge', voice: true, lim: [3 + (n >= 1), 4] },
+    { mem: 'rook' }, { mem: 'vee' }, { mem: 'juniper' },
+    grow({ mem: 'otto' }, t, H_J[0]),
+    { ch: 'Duo', voice: true, lim: [1 + (n >= 2), 2] },
+    { mem: 'pebble' },
+    grow({ mem: 'okapi' }, t, H_J[1]),
+    { ch: 'Gaming', voice: true, lim: [2 + (n >= 3), 3] },
+    { mem: 'wren' }, { mem: 'sol' },
+    grow({ mem: 'bot' }, t, H_J[2]),
+  ];
+  return items;
+}
+const HANG_FULL = [
+  { cat: 'Hangout' },
+  { ch: 'Lounge', voice: true, lim: [4, 4] },
+  { ch: 'Duo', voice: true, lim: [2, 2] },
+  { ch: 'Gaming', voice: true, lim: [3, 3] },
+];
+
+const HOOK_MSGS = [
+  { u: 'rook', text: 'lounge is full again', at: -1, time: 'Today at 21:30' },
+  { u: 'pebble', text: 'duo too', at: -1, time: 'Today at 21:31' },
+  { u: 'mira', text: 'teo and i will just type in here then', at: -1, time: 'Today at 21:33' },
+  { u: 'teo', text: 'or make another channel?', at: -1, time: 'Today at 21:34' },
+  { u: 'sol', text: 'on it', at: -1, time: 'Today at 21:35' },
+];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, '.head', t, 0.02, 0.12);
+    document.getElementById('side0').innerHTML = sideHTML('Lowlight', hookItems(t));
+    rise('sub0', t, H_SUB);
+  } else if (shot === 1) {
+    const e = out4(p(t, 0, 0.25));
+    const el = document.getElementById('block1');
+    el.innerHTML = blockSVG(out4(p(t, T_LIT, 0.2)));
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 30}px)`;
+    lines(sec, '.head', t, B(0.25), B(0.5));
+  } else if (shot === 2) {
+    const msgs = HOOK_MSGS.concat([
+      { u: 'sol', cmd: true, html: esc(CMD), at: C_SEND, time: 'Today at 21:36' },
+      { u: 'bot', ref: { u: 'sol', html: esc(CMD) }, extra: R_READY, at: C_REPLY, time: 'Today at 21:36' },
+    ]);
+    let typed = '', caret = false;
+    if (t >= C_TYPE && t < C_SEND) { typed = CMD.slice(0, Math.ceil(CMD.length * inout(p(t, C_TYPE, C_SEND - C_TYPE - 0.15)))); caret = true; }
+    renderChat(document.getElementById('chat2'), t, msgs, { channel: 'general', topic: 'Lowlight', typed, caret });
+    rise('sub2', t, C_SUB);
+  } else if (shot === 3) {
+    // mira clicks Join to Create; she shows under it for a beat, then her own channel slides in and she is moved
+    const inJoin = t >= R_IN && t < R_NEW + 0.05;
+    const wrenInJoin = t >= R_WREN && t < R_WNEW + 0.05;
+    const items = [
+      { cat: 'Text channels' }, { ch: 'general' }, { ch: 'clips' },
+      ...HANG_FULL,
+      grow({ cat: 'Voice channels' }, t, -1),
+      { ch: 'interface' },
+      { ch: 'Join to Create', voice: true, k: 'join', hov: t > R_CLICK - 0.45 && t < R_IN + 0.3 },
+    ];
+    if (inJoin) items.push(t < R_NEW ? grow({ mem: 'mira' }, t, R_IN, 0.15) : shrink({ mem: 'mira' }, t, R_NEW, 0.05));
+    if (wrenInJoin) items.push(t < R_WNEW ? grow({ mem: 'wren' }, t, R_WREN, 0.15) : shrink({ mem: 'wren' }, t, R_WNEW, 0.05));
+    if (t >= R_NEW) {
+      items.push(grow({ ch: "mira's channel", voice: true, on: t < R_WREN }, t, R_NEW));
+      items.push(grow({ mem: 'mira' }, t, R_NEW + 0.08));
+      if (t >= R_TEO) items.push(grow({ mem: 'teo' }, t, R_TEO));
+    }
+    if (t >= R_WNEW) {
+      items.push(grow({ ch: "wren's channel", voice: true }, t, R_WNEW));
+      items.push(grow({ mem: 'wren' }, t, R_WNEW + 0.08));
+    }
+    const side = document.getElementById('side3');
+    side.innerHTML = sideHTML('Lowlight', items);
+    // cursor: glides in, presses on Join to Create, then drifts off
+    const cur = document.getElementById('cur3');
+    const row = side.querySelector('[data-k="join"]');
+    const rb = row.getBoundingClientRect();
+    const tx = rb.left + 330, ty = rb.top + rb.height / 2 - 6;
+    const m1 = inout(p(t, B(0.25), R_CLICK - B(0.25) - 0.05));
+    const m2 = inout(p(t, R_IN + 0.35, 0.8));
+    const x = 760 + (tx - 760) * m1 + 140 * m2, y = 1560 + (ty - 1560) * m1 + 260 * m2;
+    const press = t > R_CLICK - 0.06 && t < R_CLICK + 0.1 ? 0.86 : 1;
+    cur.innerHTML = CURSOR;
+    cur.style.transform = `translate(${x}px, ${y}px) scale(${press})`;
+    cur.style.opacity = String(1 - p(t, R_IN + 0.9, 0.3));
+    rise('sub3', t, R_SUB);
+  } else if (shot === 4) {
+    lines(sec, '.head', t, 0.0, B(0.5));
+    const items = [
+      { cat: 'Voice channels' },
+      { ch: 'Join to Create', voice: true },
+    ];
+    const gone = out4(p(t, F_GONE, 0.25));
+    const room = [
+      { ch: "mira's channel", voice: true },
+      t < F_MIRA ? { mem: 'mira' } : shrink({ mem: 'mira' }, t, F_MIRA),
+      t < F_TEO ? { mem: 'teo' } : shrink({ mem: 'teo' }, t, F_TEO),
+      { mem: 'bot' },
+    ].map((it) => (gone > 0 ? { ...it, h: Math.min(it.h ?? 1, 1 - gone), o: Math.min(it.o ?? 1, 1 - gone) } : it));
+    items.push(...room);
+    document.getElementById('side4').innerHTML = sideHTML('Lowlight', items);
+    rise('sub4', t, F_SUB);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.4));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, '.head', t, 0.1, 0.1);
+    rise('tag5', t, B(1));
+    rise('pills5', t, B(2));
+    rise('url5', t, B(3));
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

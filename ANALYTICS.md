@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-11-29
+
+**Data:** same as yesterday. TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-28 posts (welcome messages) also never went out**: both show ERROR "You have reached your Metricool account limit.", so nothing has published since 11-12 and the export is unchanged.
+
+**What changed since 11-28:** two views here and there. The 30 Oct video ("This is meant for you.") has **346** views, 3 likes; repeating events (11-12) has **323** views, 5 likes, 1 share. Within 20 % on views, so repeating events, with more interactions, stays the best. The November band is 206–323.
+
+**What seems to work:** unchanged: one concrete, relatable moment that went wrong, told plainly, with a number in it, where Kaivor does the work.
+
+**Signal strength: weak.** No new data for seventeen days; the last sixteen videos have not been seen by anyone.
+
+**What today's video does with it:** nothing new has shipped since `d62b1be` (public access, developer-only), so it picks VoiceMaster's Join to Create (an older member-facing feature with no video of its own; 11-09 only showed its status line): a relatable server problem with a number in the hook ("3 voice channels. All full."), one staff command, and members getting their own channel the moment they join, which deletes itself when empty. The caption opens on that problem.
+
 ## 2026-11-28
 
 **Data:** same as yesterday. TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-27 posts (autoresponders) also never went out**: both show ERROR "You have reached your Metricool account limit.", so nothing has published since 11-12 and the export is unchanged.
