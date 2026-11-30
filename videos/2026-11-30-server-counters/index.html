@@ -1,0 +1,418 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: Server counters, `counter add members` (aurora-bot src/commands/counters/counter.ts,
+  src/services/counters/index.ts, src/events/listeners/guildMemberAdd.ts, src/utils/async.ts createDebouncer,
+  src/framework/embeds.ts, src/framework/context.ts). Not a new commit: nothing showable has shipped since d62b1be
+  (public access, developer-only), so this is an older feature with no video yet.
+  Look: "tally counter": carbon #2A2724 and lemon #F3EECF alternating by shot, one accent (flamingo #FF7A52 on dark,
+  burnt flamingo #B9461F on light). A flat hand tally counter that clicks to 0998 on the turn, a big four-wheel
+  odometer that rolls 0998 -> 1000 like a real one (a wheel only turns when the one to its right passes 9),
+  a Discord-style sidebar whose locked "Members: 998" voice channel is renamed "Members: 1000", the 13 statistics
+  as chips. Tilt Warp for headlines and digits, Commissioner for the UI and copy, Share Tech Mono only for commands.
+  Facts checked in aurora-bot:
+    - counter.ts `counter add <statistic> [voice|text|category|announcement|stage]`: the channel type defaults to
+        VOICE, the template defaults to `${COUNTER_LABELS[kind]}: {count}` ("Members: {count}"), userPermissions
+        manage_guild, botPermissions manage_channels. Reply: ctx.success(`Created <#channel>. It updates
+        automatically, debounced to respect rate limits.`)
+    - index.ts addCounter: creates the channel with no parent (so it sits above the categories in the channel list)
+        and denies @everyone Connect and SendMessages (a locked voice channel nobody can join), then runs
+        updateCounters before replying, so the mention already shows the real count. MEMBERS = guild.memberCount.
+    - guildMemberAdd.ts calls scheduleCounterUpdate; index.ts debounces it per server with createDebouncer(30_000)
+        (async.ts: a trailing 30 s timer, reset by each new event), so after two joins the name changes once,
+        about 30 s after the last join, straight from 998 to 1000.
+    - index.ts COUNTER_KINDS has 13 statistics; their labels (COUNTER_LABELS) are the 13 chips on the fact shot.
+    - embeds.ts successEmbed: COLORS.success #5BC98C, icon then the sentence. context.ts: a prefix command's
+        answer is a reply to the command message.
+  "Fernhall" is a made-up server; sol, mira, teo, wren, juniper and otto are made-up users.
+  Sound: own sound (music/ is empty), 124.14 BPM (29 frames a beat) synth-pop; every shot is a whole number of
+  beats (sound.py).
+-->
+<style>
+@font-face { font-family: 'Tw'; font-weight: 400; src: url('../../node_modules/@fontsource/tilt-warp/files/tilt-warp-latin-400-normal.woff2'); }
+@font-face { font-family: 'Cm'; font-weight: 400; src: url('../../node_modules/@fontsource/commissioner/files/commissioner-latin-400-normal.woff2'); }
+@font-face { font-family: 'Cm'; font-weight: 500; src: url('../../node_modules/@fontsource/commissioner/files/commissioner-latin-500-normal.woff2'); }
+@font-face { font-family: 'Cm'; font-weight: 600; src: url('../../node_modules/@fontsource/commissioner/files/commissioner-latin-600-normal.woff2'); }
+@font-face { font-family: 'Cm'; font-weight: 700; src: url('../../node_modules/@fontsource/commissioner/files/commissioner-latin-700-normal.woff2'); }
+@font-face { font-family: 'Sm'; font-weight: 400; src: url('../../node_modules/@fontsource/share-tech-mono/files/share-tech-mono-latin-400-normal.woff2'); }
+
+:root { --carbon: #2A2724; --lemon: #F3EECF; --txt: #262320; --fl: #FF7A52; --flDk: #B9461F; --softLt: #6E6650; --softDk: #B3ABA2; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--lemon); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--carbon); color: var(--lemon); }
+.light { background: var(--lemon); color: var(--txt); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Tw'; font-weight: 400; letter-spacing: -0.01em; }
+.line { display: block; overflow: hidden; padding: 0.04em 0 0.12em; margin-bottom: -0.08em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { font-family: 'Cm'; font-weight: 700; font-size: 34px; letter-spacing: 0.16em; text-transform: uppercase; position: absolute; left: 0; right: 0; text-align: center; padding-left: 0.16em; height: 44px; overflow: hidden; }
+.kicker span { display: block; height: 44px; line-height: 44px; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-family: 'Cm'; font-weight: 600; font-size: 50px; line-height: 1.25; }
+
+/* generic Discord-style channel sidebar (no Discord logo or wordmark) */
+.side { position: absolute; left: 60px; width: 960px; background: #2B2D31; border-radius: 10px; overflow: hidden; font-family: 'Cm'; color: #949BA4; }
+.side .srv { height: 92px; display: flex; align-items: center; padding: 0 34px; font-size: 37px; font-weight: 700; color: #F2F3F5; border-bottom: 2px solid #1F2023; }
+.side .srv .chev { margin-left: auto; width: 30px; height: 30px; display: flex; }
+.side .srv .chev svg { width: 30px; height: 30px; }
+.side .rows { padding: 12px 18px 20px; }
+.cat { display: flex; align-items: center; gap: 10px; height: 60px; padding: 12px 10px 0; font-size: 26px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #949BA4; }
+.cat svg { width: 22px; height: 22px; }
+.chn { display: flex; align-items: center; gap: 18px; height: 68px; padding: 0 18px; border-radius: 8px; font-size: 36px; font-weight: 500; color: #949BA4; white-space: nowrap; position: relative; }
+.chn.ctr { color: #DBDEE1; }
+.chn.flash { background: rgba(255, 122, 82, 0.22); color: #FFFFFF; }
+.chn .ic { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 42px; font-weight: 600; }
+.chn .ic svg { width: 40px; height: 40px; overflow: visible; }
+
+/* generic Discord-style chat */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 10px; overflow: hidden;
+        font-family: 'Cm'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 90px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 600; }
+.chat .top .name { font-size: 36px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 28px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; font-weight: 500; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 14px; }
+.msg { padding: 11px 32px; overflow: hidden; position: relative; }
+.msg .row { display: flex; gap: 24px; }
+.av { width: 82px; height: 82px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 36px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: center; gap: 12px; }
+.who { font-size: 36px; font-weight: 700; color: #F2F3F5; }
+.app { font-size: 20px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px; }
+.time { font-size: 26px; color: #949BA4; font-weight: 500; }
+.text { font-size: 39px; line-height: 1.34; color: #DBDEE1; margin-top: 3px; font-weight: 400; }
+.text.cmd { font-family: 'Sm'; font-weight: 400; font-size: 37px; line-height: 1.4; }
+.mention { background: rgba(88, 101, 242, 0.3); color: #C9CDFB; border-radius: 4px; padding: 0 6px; font-weight: 600; font-family: 'Cm'; white-space: nowrap; }
+.mention svg { width: 32px; height: 32px; vertical-align: -5px; margin-right: 4px; overflow: visible; }
+.embed { margin-top: 8px; background: #2B2D31; border-radius: 5px; border-left: 8px solid #5BC98C; padding: 20px 26px 22px; max-width: 840px; font-size: 37px; line-height: 1.42; font-weight: 400; }
+.embed .st { display: flex; gap: 14px; align-items: flex-start; }
+.embed .st > svg { width: 40px; height: 40px; flex: none; margin-top: 6px; }
+.ref { display: flex; align-items: center; gap: 10px; height: 40px; margin-left: 41px; padding-left: 64px; position: relative; font-size: 28px; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.ref::before { content: ''; position: absolute; left: 0; top: 19px; width: 52px; height: 24px; border-left: 4px solid #4E5058; border-top: 4px solid #4E5058; border-top-left-radius: 12px; }
+.ref .mini { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; }
+.ref .rn { font-weight: 700; color: #DBDEE1; }
+.ref .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; font-family: 'Sm'; font-size: 28px; }
+.join { display: flex; align-items: center; gap: 24px; padding: 14px 32px; font-size: 35px; color: #949BA4; font-weight: 400; overflow: hidden; }
+.join .arrow { width: 82px; flex: none; display: flex; justify-content: center; }
+.join .arrow svg { width: 40px; height: 40px; }
+.join b { color: #F2F3F5; font-weight: 600; }
+.input { flex: none; margin: 0 22px 22px; min-height: 92px; background: #383A40; border-radius: 10px; display: flex; align-items: center; gap: 20px; padding: 16px 24px; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+.ph { font-size: 34px; color: #6D6F78; white-space: nowrap; overflow: hidden; font-weight: 400; }
+.typed { font-family: 'Sm'; font-weight: 400; font-size: 37px; color: #DBDEE1; line-height: 1.4; }
+.caret { display: inline-block; width: 3px; height: 40px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+
+/* a four-wheel odometer */
+.odo { position: absolute; left: 50%; display: flex; gap: 14px; transform: translateX(-50%); }
+.wheel { width: 150px; height: 210px; background: var(--carbon); border-radius: 8px; overflow: hidden; position: relative; }
+.wheel .strip { position: absolute; left: 0; right: 0; top: 0; }
+.wheel .strip div { height: 210px; line-height: 210px; text-align: center; font-family: 'Tw'; font-size: 168px; color: var(--lemon); }
+.wheel::after { content: ''; position: absolute; left: 0; right: 0; top: 103px; height: 4px; background: rgba(42, 39, 36, 0.55); }
+.wheel.hot .strip div { color: var(--fl); }
+.dark .wheel { background: #3A3632; }
+
+.tally { position: absolute; left: 50%; width: 600px; height: 700px; margin-left: -300px; }
+.tally svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tally .odo { top: 368px; gap: 8px; }
+.tally .wheel { width: 96px; height: 140px; border-radius: 6px; background: #1E1C1A; }
+.tally .wheel .strip div { height: 140px; line-height: 140px; font-size: 110px; }
+.tally .wheel::after { top: 68px; height: 3px; }
+
+.chips { position: absolute; left: 70px; right: 70px; display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 20px; }
+.chip { font-family: 'Cm'; font-weight: 600; font-size: 44px; padding: 16px 30px; border: 3px solid #5A544D; border-radius: 999px; color: var(--lemon); white-space: nowrap; }
+.chip.first { background: var(--fl); border-color: var(--fl); color: var(--carbon); }
+
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.pills { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pill { font-family: 'Sm'; font-weight: 400; font-size: 48px; padding: 18px 36px; white-space: nowrap; border-radius: 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Tw'; font-weight: 400; font-size: 96px; letter-spacing: -0.01em; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark) -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:80px;font-size:118px;line-height:1.1">
+    <span class="line"><span><span style="color:var(--fl)">998</span> members.</span></span>
+    <span class="line"><span>Nobody knew.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:470px;height:1180px"></div>
+</section>
+
+<!-- 1 turn (light) -->
+<section class="shot light" id="s1">
+  <div class="tally" id="tally1" style="top:180px"></div>
+  <div class="head" style="top:1010px;font-size:112px;line-height:1.12">
+    <span class="line"><span>Put the number</span></span>
+    <span class="line"><span style="color:var(--flDk)">up top.</span></span>
+  </div>
+</section>
+
+<!-- 2 command (dark) -->
+<section class="shot dark" id="s2">
+  <div class="kicker" style="top:250px;color:var(--fl)"><span>Fernhall, 18:13</span></div>
+  <div class="chat" id="chat2" style="top:330px;height:1140px"></div>
+  <div class="sub" id="sub2" style="top:1550px;color:var(--softDk)">It makes a locked voice channel.</div>
+</section>
+
+<!-- 3 result (light) -->
+<section class="shot light" id="s3">
+  <div class="kicker" id="kick3" style="top:150px;color:var(--flDk)"><div id="kick3in"><span>Two people join</span><span>30 seconds later</span></div></div>
+  <div class="odo" id="odo3" style="top:230px"></div>
+  <div class="side" id="side3" style="top:500px"></div>
+  <div class="chat" id="chat3" style="top:1040px;height:540px"></div>
+  <div class="sub" id="sub3" style="top:1640px;color:var(--softLt)">It keeps itself up to date.</div>
+</section>
+
+<!-- 4 fact (dark) -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:400px;font-size:116px;line-height:1.12">
+    <span class="line"><span><span style="color:var(--fl)">13</span> to pick</span></span>
+    <span class="line"><span>from.</span></span>
+  </div>
+  <div class="chips" id="chips4" style="top:740px"></div>
+  <div class="sub" id="sub4" style="top:1450px;color:var(--softDk)">Locked, so nobody can join it.</div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:460px">
+  <div class="kicker" style="top:770px;color:var(--flDk)"><span>Built into Kaivor</span></div>
+  <div class="head" style="top:830px;font-size:104px;line-height:1.1">
+    <span class="line"><span>Server counters</span></span>
+  </div>
+  <div class="sub" id="tag5" style="top:985px;color:var(--softLt);font-size:44px">Live stats in your channel list</div>
+  <div class="pills" id="pills5" style="top:1100px"><span class="pill" style="background:var(--carbon);color:var(--lemon)">,counter add members</span></div>
+  <div class="url" style="top:1250px;color:var(--txt)" id="url5">kaivor.space</div>
+</section>
+
+<script>
+const FPS = 60;
+const BEAT_FRAMES = 29;
+const BEAT = BEAT_FRAMES / FPS;           // 0.48333 s, 124.14 BPM
+const beats = [7, 3, 8, 12, 6, 7];
+const names = ['hook', 'turn', 'command', 'result', 'fact', 'end'];
+window.VIDEO = { fps: FPS, bpm: 60 / BEAT, shots: beats.map((b, i) => ({ name: names[i], seconds: b * BEAT_FRAMES / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const U = {
+  sol:     { name: 'sol', bg: '#4E7A5A', i: 'S', color: '#FF7A52' },
+  mira:    { name: 'mira', bg: '#8A5A9E', i: 'M' },
+  teo:     { name: 'teo', bg: '#B0643A', i: 'T' },
+  wren:    { name: 'wren', bg: '#4F6E8C', i: 'W' },
+  bot:     { name: 'Kaivor', bot: true, app: true },
+};
+
+const SPK = '<svg viewBox="0 0 24 24"><path d="M11.4 4.3 6.9 8H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.9l4.5 3.7a.6.6 0 0 0 1-.5V4.8a.6.6 0 0 0-1-.5Z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18.3 6a8.4 8.4 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+// a speaker with a small padlock: a voice channel you may not connect to
+const SPK_LOCK = '<svg viewBox="0 0 24 24"><path d="M11.4 4.3 6.9 8H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.9l4.5 3.7a.6.6 0 0 0 1-.5V4.8a.6.6 0 0 0-1-.5Z" fill="currentColor"/><path d="M15.5 8.6a4.6 4.6 0 0 1 0 2.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="14.6" y="14.2" width="8.4" height="7" rx="1.2" fill="currentColor"/><path d="M16.4 14.4v-1.6a2.4 2.4 0 0 1 4.8 0v1.6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>';
+const CHEV = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>';
+const ARROW = '<svg viewBox="0 0 24 24"><path d="M3 12h14m-5-6 6 6-6 6" fill="none" stroke="#23A55A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const vchLock = (name) => `<span class="mention">${SPK_LOCK}${name}</span>`;
+const ok = (html) => `<div class="embed"><div class="st">${CHECK}<div>${html}</div></div></div>`;
+
+// ---- Kaivor's words, copied from aurora-bot ----
+const CMD = ',counter add members';
+// counter.ts add: ctx.success(`Created <#${counter.channelId}>. It updates automatically, debounced to respect rate limits.`)
+// The channel is named from the default template "Members: {count}" and updated before the reply.
+const R_CREATED = ok(`Created ${vchLock('Members: 998')}. It updates automatically, debounced to respect rate limits.`);
+
+// the 13 statistics, COUNTER_LABELS in services/counters/index.ts, in COUNTER_KINDS order
+const LABELS = ['Members', 'Humans', 'Bots', 'Pending', 'Channels', 'Text channels', 'Voice channels', 'Categories', 'Announcements', 'Stages', 'Boosts', 'Boosters', 'Countdown'];
+
+// ---- odometer: value v (may be fractional while rolling) on n wheels, like a mechanical counter ----
+function wheelPos(v, k) {           // k = 0 ones, 1 tens, ...
+  const unit = Math.pow(10, k);
+  const whole = Math.floor(v / unit);
+  // a wheel turns only while every wheel to its right is between 9 and 10
+  const below = v - whole * unit;                 // 0 .. unit
+  const carry = Math.max(0, below - (unit - 1));  // 0 .. 1 in the last unit
+  return (whole % 10) + carry;                    // 0 .. 10
+}
+function odoHTML(v, n, hot) {
+  let html = '';
+  for (let i = n - 1; i >= 0; i--) {
+    const pos = wheelPos(v, i);
+    const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => `<div>${d}</div>`).join('');
+    html += `<div class="wheel${hot ? ' hot' : ''}"><div class="strip" style="transform:translateY(${-pos * 100 / 11}%)">${digits}</div></div>`;
+  }
+  return html;
+}
+
+// a flat hand tally counter; press 0..1 pushes the button down
+function tallySVG(press) {
+  const body = '#2A2724', ring = '#B9461F';
+  const py = press * 22;
+  return `<svg viewBox="0 0 600 700">
+    <rect x="262" y="${20 + py}" width="76" height="70" rx="10" fill="${ring}"/>
+    <rect x="276" y="${84}" width="48" height="60" fill="${body}"/>
+    <circle cx="300" cy="420" r="270" fill="${body}"/>
+    <circle cx="300" cy="420" r="232" fill="none" stroke="#4A4540" stroke-width="10"/>
+    <rect x="112" y="352" width="376" height="164" rx="12" fill="#4A4540"/>
+    <path d="M520 560 q60 40 46 110" fill="none" stroke="${body}" stroke-width="18" stroke-linecap="round"/>
+    <circle cx="300" cy="595" r="22" fill="#4A4540"/>
+  </svg>`;
+}
+
+// ---- sidebar ----
+function sideHTML(server, items) {
+  const rows = items.map((it) => {
+    if (it.cat) return `<div class="cat">${CHEV}<span>${it.cat}</span></div>`;
+    const ic = it.lock ? SPK_LOCK : it.voice ? SPK : '#';
+    return `<div class="chn${it.cls ? ' ' + it.cls : ''}"><span class="ic">${ic}</span><span>${it.ch}</span></div>`;
+  }).join('');
+  return `<div class="srv">${server}<span class="chev">${CHEV}</span></div><div class="rows">${rows}</div>`;
+}
+
+// ---- chat ----
+function msgHTML(m) {
+  if (m.join) return `<div class="join"><span class="arrow">${ARROW}</span><span><b>${m.join}</b> joined the server.</span><span class="time">${m.time}</span></div>`;
+  const u = U[m.u];
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.app ? '<span class="app">APP</span>' : '';
+  let ref = '';
+  if (m.ref) {
+    const r = U[m.ref.u];
+    ref = `<div class="ref"><span class="mini" style="background:${r.bg}">${r.i}</span><span class="rn"${r.color ? ` style="color:${r.color}"` : ''}>${r.name}</span><span class="rt">${m.ref.html}</span></div>`;
+  }
+  let content = '';
+  if (m.html) content += `<div class="text${m.cmd ? ' cmd' : ''}">${m.html}</div>`;
+  else if (m.text) content += `<div class="text">${esc(m.text)}</div>`;
+  if (m.extra) content += m.extra;
+  const who = `<span class="who"${u.color ? ` style="color:${u.color}"` : ''}>${u.name}</span>`;
+  return `<div class="msg">${ref}<div class="row">${av}<div class="body"><div class="meta">${who}${app}<span class="time">${m.time}</span></div>${content}</div></div></div>`;
+}
+function renderChat(el, t, msgs, opts = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const head = `<span class="hash">#</span><span class="name">${opts.channel}</span>${opts.topic ? `<span class="topic">${opts.topic}</span>` : ''}`;
+  const typed = opts.typed || '';
+  const input = opts.noInput ? '' : `<div class="input"><span class="plus">+</span>${typed
+    ? `<span class="typed">${esc(typed)}${opts.caret ? '<span class="caret"></span>' : ''}</span>`
+    : `<span class="ph">Message #${opts.channel}</span>`}</div>`;
+  el.innerHTML = `<div class="top">${head}</div><div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${input}`;
+  if (newest && newest.at >= 0) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(sec, sel, t, start, gap) {
+  sec.querySelectorAll(sel + ' .line > span').forEach((s, i) => {
+    const a = Array.isArray(start) ? start[i] : start + i * gap;
+    const e = out4(p(t, a, 0.32));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function rise(id, t, a) {
+  const el = document.getElementById(id), q = out4(p(t, a, 0.3));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * 24}px)`;
+}
+
+// ---- timings (seconds within the shot), on the beat grid; sound.py uses the same beats ----
+const H_MSG = [B(0.5), B(1.5), B(2.5), B(3.5)], H_L2 = B(4.5);
+const T_IN = 0, T_CLICK = B(1), T_L = [B(0.5), B(1.25)];
+const C_TYPE = B(0.5), C_SEND = B(3), C_REPLY = B(4), C_SUB = B(5.5);
+const R_J1 = B(1), R_J2 = B(2), R_KICK = B(4), R_ROLL = B(5), R_ROLL_D = B(1.5), R_NAME = B(6.5), R_MIRA = B(8), R_SUB = B(9);
+const F_CHIP0 = B(0.75), F_CHIP_GAP = B(0.25), F_SUB = B(4.25);
+window.T = { H_MSG, H_L2, T_CLICK, C_TYPE, C_SEND, C_REPLY, R_J1, R_J2, R_ROLL, R_NAME, R_MIRA, F_CHIP0, F_CHIP_GAP };
+
+const S = [...document.querySelectorAll('.shot')];
+
+const HOOK_MSGS = [
+  { u: 'mira', text: 'how many of us are there now?', at: H_MSG[0], time: 'Today at 18:11' },
+  { u: 'teo', text: 'no idea. 900-something?', at: H_MSG[1], time: 'Today at 18:11' },
+  { u: 'wren', text: 'i thought like 850', at: H_MSG[2], time: 'Today at 18:12' },
+  { u: 'sol', text: 'honestly no clue', at: H_MSG[3], time: 'Today at 18:12' },
+];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, '.head', t, [0.02, H_L2], 0);
+    renderChat(document.getElementById('chat0'), t, [
+      { u: 'teo', text: 'anyone up for a round later?', at: -1, time: 'Today at 18:07' },
+      { u: 'mira', text: 'after dinner', at: -1, time: 'Today at 18:08' },
+      { u: 'wren', text: 'gg everyone', at: -1, time: 'Today at 18:09' },
+      ...HOOK_MSGS,
+    ], { channel: 'general', topic: 'Fernhall' });
+  } else if (shot === 1) {
+    const e = out4(p(t, T_IN, 0.25));
+    const el = document.getElementById('tally1');
+    const press = t > T_CLICK - 0.08 && t < T_CLICK + 0.1 ? 1 : 0;
+    const v = 997 + out4(p(t, T_CLICK, 0.18));
+    el.innerHTML = tallySVG(press) + `<div class="odo">${odoHTML(v, 4, false)}</div>`;
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 30}px)`;
+    lines(sec, '.head', t, T_L, 0);
+  } else if (shot === 2) {
+    const msgs = HOOK_MSGS.map((m) => ({ ...m, at: -1 })).concat([
+      { u: 'sol', cmd: true, html: esc(CMD), at: C_SEND, time: 'Today at 18:13' },
+      { u: 'bot', ref: { u: 'sol', html: esc(CMD) }, extra: R_CREATED, at: C_REPLY, time: 'Today at 18:13' },
+    ]);
+    let typed = '', caret = false;
+    if (t >= C_TYPE && t < C_SEND) { typed = CMD.slice(0, Math.ceil(CMD.length * inout(p(t, C_TYPE, C_SEND - C_TYPE - 0.15)))); caret = true; }
+    renderChat(document.getElementById('chat2'), t, msgs, { channel: 'general', topic: 'Fernhall', typed, caret });
+    rise('sub2', t, C_SUB);
+  } else if (shot === 3) {
+    // kicker slides from "Two people join" to "30 seconds later"
+    const k = out4(p(t, R_KICK, 0.3));
+    document.getElementById('kick3in').style.transform = `translateY(${-k * 44}px)`;
+    // odometer rolls 0998 -> 1000 in one go (both joins, one debounced update)
+    const r = inout(p(t, R_ROLL, R_ROLL_D));
+    document.getElementById('odo3').innerHTML = odoHTML(998 + 2 * r, 4, t >= R_NAME);
+    const after = t >= R_NAME;
+    const flash = after && t < R_NAME + B(3);
+    document.getElementById('side3').innerHTML = sideHTML('Fernhall', [
+      { ch: after ? 'Members: 1000' : 'Members: 998', lock: true, cls: 'ctr' + (flash ? ' flash' : '') },
+      { cat: 'Text channels' },
+      { ch: 'general' },
+      { ch: 'clips' },
+      { cat: 'Voice channels' },
+      { ch: 'Lounge', voice: true },
+    ]);
+    renderChat(document.getElementById('chat3'), t, [
+      { u: 'bot', ref: { u: 'sol', html: esc(CMD) }, extra: R_CREATED, at: -1, time: 'Today at 18:13' },
+      { join: 'juniper', at: R_J1, time: 'Today at 18:14' },
+      { join: 'otto', at: R_J2, time: 'Today at 18:14' },
+      { u: 'mira', text: 'wait, we hit 1000??', at: R_MIRA, time: 'Today at 18:15' },
+    ], { channel: 'general', topic: 'Fernhall', noInput: true });
+    rise('sub3', t, R_SUB);
+  } else if (shot === 4) {
+    lines(sec, '.head', t, 0.0, B(0.5));
+    document.getElementById('chips4').innerHTML = LABELS.map((l, i) => {
+      const e = out4(p(t, F_CHIP0 + i * F_CHIP_GAP, 0.2));
+      return `<span class="chip${i === 0 ? ' first' : ''}" style="opacity:${e};transform:translateY(${(1 - e) * 26}px)">${l}</span>`;
+    }).join('');
+    rise('sub4', t, F_SUB);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.4));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, '.head', t, 0.1, 0.1);
+    rise('tag5', t, B(1));
+    rise('pills5', t, B(2));
+    rise('url5', t, B(3));
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

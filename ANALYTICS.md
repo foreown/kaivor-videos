@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-11-30
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-29 posts (VoiceMaster) also never went out**: both show ERROR "You have reached your Metricool account limit.", so nothing has published since 11-12 and the export is unchanged.
+
+**What changed since 11-29:** the 30-day window now starts 31 Oct, so the 30 Oct video ("This is meant for you.") has dropped out. Repeating events (11-12, "game night was yesterday. nobody made the event.") is now the clear top at **323** views, 5 likes, 1 share. Next: privacy opt-out (11-04) 315 views, role shop (11-05) 307 views. The November band is 206–323.
+
+**What seems to work:** unchanged: one concrete, relatable moment that went wrong, told plainly, with a number in it, where Kaivor does the work.
+
+**Signal strength: weak.** No new data for eighteen days; the last seventeen videos have not been seen by anyone, and 323 vs 307 is noise.
+
+**What today's video does with it:** nothing new has shipped since `d62b1be` (public access, developer-only), so it picks server counters (an older feature with no video yet that every member sees in the channel list): a relatable server moment with a number in the hook ("998 members. Nobody knew."), one staff command, and the counter rolling to 1000 on its own after two people join. The caption opens on that moment.
+
 ## 2026-11-29
 
 **Data:** same as yesterday. TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-28 posts (welcome messages) also never went out**: both show ERROR "You have reached your Metricool account limit.", so nothing has published since 11-12 and the export is unchanged.
