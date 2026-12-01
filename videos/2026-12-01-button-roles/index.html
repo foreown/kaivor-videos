@@ -1,0 +1,440 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: Button roles, `buttonrole post` + `buttonrole add` (aurora-bot src/commands/configuration/reactions.ts,
+  src/services/reactions/index.ts handleButtonRole / addButtonRole / parseButtonStyle,
+  src/events/interactions/buttons/buttonrole.ts, src/services/roles/autorole.ts buttonRoleProblem /
+  selfServeRoleProblem, src/framework/embeds.ts, src/framework/context.ts). Not a new commit: nothing showable has
+  shipped since d62b1be (public access, developer-only), so this is an older feature with no video yet.
+  Look: "lift panel": shaft green-black #1C2321 and brushed aluminium #E3E1DA alternating by shot, one accent
+  (orchid #C86BD8 on dark, deep orchid #8E2FA0 on light). A flat lift button panel whose top button is pressed and
+  lights up on the turn, Discord-style role buttons pressed by a cursor, a member card that gains and loses the role.
+  Lilita One for headlines, Wix Madefor Text for the UI and copy, Sono only for commands.
+  Facts checked in aurora-bot:
+    - reactions.ts `buttonrole post <script>` (example `buttonrole post {embed}$v{title: Pick your roles}`): Kaivor
+        sends the message with channel.send, then ctx.success(`Posted. Attach buttons with
+        \`${ctx.prefix}buttonrole add ${message.id} <role> <style> <label>\`.`)
+    - reactions.ts `buttonrole add <message link or id> <role> <style> <label> [--emoji]`: the label defaults to the
+        role's name (`ctx.args.rest().trim() || role.name`), styles green / blurple / gray / red
+        (parseButtonStyle), reply ctx.success(`Added a ${style.toLowerCase()} button for ${role}.`), userPermissions
+        manage_roles. addButtonRole: at most 25 buttons on one message; renderButtonRoles edits the buttons onto it.
+    - services/reactions handleButtonRole: an ephemeral reply; if the member has the role it is removed
+        ("Removed @role."), otherwise added ("Added @role."). buttonRoleProblem is checked on every press:
+        "That role has moderation permissions, and a role button goes to anyone who presses it."
+    - embeds.ts successEmbed: COLORS.success #5BC98C, icon then the sentence. context.ts: a prefix command's answer
+        is a reply to the command message.
+  "Larkspur" is a made-up server; sol, juniper, otto, wren, kit, noor and bea are made-up users. The message id is
+  made up.
+  Sound: own sound (music/ is empty), 97.30 BPM (37 frames a beat); every shot is a whole number of beats (sound.py).
+-->
+<style>
+@font-face { font-family: 'Ll'; font-weight: 400; src: url('../../node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2'); }
+@font-face { font-family: 'Wx'; font-weight: 400; src: url('../../node_modules/@fontsource/wix-madefor-text/files/wix-madefor-text-latin-400-normal.woff2'); }
+@font-face { font-family: 'Wx'; font-weight: 500; src: url('../../node_modules/@fontsource/wix-madefor-text/files/wix-madefor-text-latin-500-normal.woff2'); }
+@font-face { font-family: 'Wx'; font-weight: 600; src: url('../../node_modules/@fontsource/wix-madefor-text/files/wix-madefor-text-latin-600-normal.woff2'); }
+@font-face { font-family: 'Wx'; font-weight: 700; src: url('../../node_modules/@fontsource/wix-madefor-text/files/wix-madefor-text-latin-700-normal.woff2'); }
+@font-face { font-family: 'Wx'; font-weight: 800; src: url('../../node_modules/@fontsource/wix-madefor-text/files/wix-madefor-text-latin-800-normal.woff2'); }
+@font-face { font-family: 'So'; font-weight: 400; src: url('../../node_modules/@fontsource/sono/files/sono-latin-400-normal.woff2'); }
+
+:root { --shaft: #1C2321; --alu: #E3E1DA; --txt: #20262A; --or: #C86BD8; --orDk: #8E2FA0; --softLt: #5F6461; --softDk: #A9B2AE; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--alu); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--shaft); color: var(--alu); }
+.light { background: var(--alu); color: var(--txt); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Ll'; font-weight: 400; letter-spacing: 0; }
+.line { display: block; overflow: hidden; padding: 0.04em 0 0.1em; margin-bottom: -0.06em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { font-family: 'Wx'; font-weight: 800; font-size: 32px; letter-spacing: 0.18em; text-transform: uppercase; position: absolute; left: 0; right: 0; text-align: center; padding-left: 0.18em; height: 44px; line-height: 44px; overflow: hidden; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-family: 'Wx'; font-weight: 600; font-size: 48px; line-height: 1.25; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 10px; overflow: hidden;
+        font-family: 'Wx'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 90px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 600; }
+.chat .top .name { font-size: 36px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 28px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; font-weight: 500; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 14px; }
+.msg { padding: 10px 32px; overflow: hidden; position: relative; }
+.msg .row { display: flex; gap: 24px; }
+.av { width: 80px; height: 80px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 34px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: center; gap: 12px; }
+.who { font-size: 35px; font-weight: 700; color: #F2F3F5; }
+.app { font-size: 20px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px; }
+.time { font-size: 25px; color: #949BA4; font-weight: 500; }
+.text { font-size: 37px; line-height: 1.36; color: #DBDEE1; margin-top: 2px; font-weight: 400; }
+.text.cmd { font-family: 'So'; font-weight: 400; font-size: 34px; line-height: 1.45; overflow-wrap: anywhere; }
+.mention { background: rgba(88, 101, 242, 0.3); color: #C9CDFB; border-radius: 4px; padding: 0 6px; font-weight: 600; font-family: 'Wx'; white-space: nowrap; word-break: normal; }
+.code { font-family: 'So'; font-size: 0.86em; background: #1E1F22; border-radius: 5px; padding: 1px 7px; overflow-wrap: anywhere; }
+.embed { margin-top: 8px; background: #2B2D31; border-radius: 5px; border-left: 8px solid #5BC98C; padding: 18px 26px 20px; max-width: 830px; font-size: 35px; line-height: 1.42; font-weight: 400; }
+.embed .st { display: flex; gap: 14px; align-items: flex-start; }
+.embed .st > svg { width: 38px; height: 38px; flex: none; margin-top: 6px; }
+.embed.plain { border-left-color: #1E1F22; }
+.embed .title { font-size: 37px; font-weight: 700; color: #F2F3F5; }
+.btns { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+.btn { height: 66px; padding: 0 30px; border-radius: 8px; display: inline-flex; align-items: center; font-size: 32px; font-weight: 600; color: #fff; white-space: nowrap; transform-origin: center; }
+.btn.green { background: #248046; } .btn.blurple { background: #5865F2; } .btn.gray { background: #4E5058; }
+.btn.green.down { background: #1A6334; } .btn.blurple.down { background: #4752C4; } .btn.gray.down { background: #3B3D44; }
+.ref { display: flex; align-items: center; gap: 10px; height: 40px; margin-left: 40px; padding-left: 64px; position: relative; font-size: 27px; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.ref::before { content: ''; position: absolute; left: 0; top: 19px; width: 52px; height: 24px; border-left: 4px solid #4E5058; border-top: 4px solid #4E5058; border-top-left-radius: 12px; }
+.ref .mini { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; overflow: hidden; }
+.ref .mini img { width: 100%; height: 100%; }
+.ref .rn { font-weight: 700; color: #DBDEE1; }
+.ref .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.ref .rt.cmd { font-family: 'So'; font-size: 26px; }
+.eph { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 25px; color: #949BA4; font-weight: 500; }
+.eph svg { width: 30px; height: 30px; }
+.eph a { color: #00A8FC; text-decoration: none; }
+.input { flex: none; margin: 0 22px 22px; min-height: 92px; background: #383A40; border-radius: 10px; display: flex; align-items: center; gap: 20px; padding: 16px 24px; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+.ph { font-size: 33px; color: #6D6F78; white-space: nowrap; overflow: hidden; font-weight: 400; }
+.typed { font-family: 'So'; font-weight: 400; font-size: 33px; color: #DBDEE1; line-height: 1.4; overflow-wrap: anywhere; }
+.caret { display: inline-block; width: 3px; height: 38px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+
+/* member card */
+.card { position: absolute; left: 60px; width: 960px; background: #232428; border-radius: 10px; font-family: 'Wx'; color: #DBDEE1; padding: 34px 40px 38px; }
+.card .top { display: flex; align-items: center; gap: 28px; }
+.card .big { width: 112px; height: 112px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 700; color: #fff; flex: none; }
+.card .nm { font-size: 44px; font-weight: 800; color: #F2F3F5; }
+.card .hd { font-size: 25px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #B5BAC1; margin: 30px 0 16px; }
+.card .roles { display: flex; gap: 14px; flex-wrap: wrap; min-height: 58px; }
+.rp { display: inline-flex; align-items: center; gap: 12px; height: 58px; padding: 0 22px 0 18px; background: #2E3035; border-radius: 8px; font-size: 31px; font-weight: 600; color: #DBDEE1; white-space: nowrap; transform-origin: left center; }
+.rp i { width: 22px; height: 22px; border-radius: 50%; display: block; }
+
+/* the lift panel on the turn */
+.lift { position: absolute; left: 50%; width: 420px; height: 760px; margin-left: -210px; }
+.lift svg { width: 100%; height: 100%; display: block; }
+
+.cursor { position: absolute; left: 0; top: 0; width: 64px; height: 64px; pointer-events: none; transform-origin: 8px 6px; }
+.cursor svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.pills { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pill { font-family: 'So'; font-weight: 400; font-size: 48px; padding: 18px 36px; white-space: nowrap; border-radius: 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Ll'; font-weight: 400; font-size: 100px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark) -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:90px;font-size:124px;line-height:1.08">
+    <span class="line"><span><span style="color:var(--or)">6</span> role requests.</span></span>
+    <span class="line"><span>Still waiting.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:440px;height:1300px"></div>
+</section>
+
+<!-- 1 turn (light) -->
+<section class="shot light" id="s1">
+  <div class="lift" id="lift1" style="top:230px"></div>
+  <div class="head" style="top:1080px;font-size:132px;line-height:1.06">
+    <span class="line"><span>Let them</span></span>
+    <span class="line"><span style="color:var(--orDk)">pick.</span></span>
+  </div>
+</section>
+
+<!-- 2 command (dark) -->
+<section class="shot dark" id="s2">
+  <div class="kicker" style="top:200px;color:var(--or)">Larkspur, #roles, 11:52</div>
+  <div class="chat" id="chat2" style="top:270px;height:1290px"></div>
+  <div class="sub" id="sub2" style="top:1620px;color:var(--softDk)">One command per role.</div>
+</section>
+
+<!-- 3 result (light) -->
+<section class="shot light" id="s3">
+  <div class="kicker" style="top:250px;color:var(--orDk)">juniper opens #roles</div>
+  <div class="chat" id="chat3" style="top:320px;height:690px"></div>
+  <div class="card" id="card3" style="top:1060px"></div>
+  <div class="sub" id="sub3" style="top:1520px;color:var(--softLt)">No mod needed.</div>
+  <div class="cursor" id="cur3"></div>
+</section>
+
+<!-- 4 fact (dark) -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:330px;font-size:124px;line-height:1.08">
+    <span class="line"><span>Press <span style="color:var(--or)">again.</span></span></span>
+    <span class="line"><span>It's gone.</span></span>
+  </div>
+  <div class="chat" id="chat4" style="top:680px;height:560px"></div>
+  <div class="sub" id="sub4" style="top:1320px;color:var(--softDk)">Roles with mod permissions<br>are refused.</div>
+  <div class="cursor" id="cur4"></div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:430px">
+  <div class="kicker" style="top:740px;color:var(--orDk)">Built into Kaivor</div>
+  <div class="head" style="top:800px;font-size:118px;line-height:1.08">
+    <span class="line"><span>Button roles</span></span>
+  </div>
+  <div class="sub" id="tag5" style="top:965px;color:var(--softLt);font-size:44px">Members pick their own roles</div>
+  <div class="pills" id="pills5" style="top:1080px"><span class="pill" style="background:var(--shaft);color:var(--alu)">,buttonrole add</span></div>
+  <div class="url" style="top:1235px;color:var(--txt)" id="url5">kaivor.space</div>
+</section>
+
+<script>
+const FPS = 60;
+const BEAT_FRAMES = 37;
+const BEAT = BEAT_FRAMES / FPS;           // 0.61667 s, 97.30 BPM
+const beats = [6, 3, 8, 8, 5, 5];
+const names = ['hook', 'turn', 'command', 'result', 'fact', 'end'];
+window.VIDEO = { fps: FPS, bpm: 60 / BEAT, shots: beats.map((b, i) => ({ name: names[i], seconds: b * BEAT_FRAMES / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const U = {
+  sol:     { name: 'sol', bg: '#4E7A5A', i: 'S', color: '#E9A23B' },
+  juniper: { name: 'juniper', bg: '#8A5A9E', i: 'J' },
+  otto:    { name: 'otto', bg: '#B0643A', i: 'O' },
+  wren:    { name: 'wren', bg: '#4F6E8C', i: 'W' },
+  kit:     { name: 'kit', bg: '#7A6A3A', i: 'K' },
+  noor:    { name: 'noor', bg: '#3F7F7A', i: 'N' },
+  bea:     { name: 'bea', bg: '#9E4F5E', i: 'B' },
+  bot:     { name: 'Kaivor', bot: true, app: true },
+};
+
+const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>';
+const EYE = '<svg viewBox="0 0 24 24"><path d="M12 5C6.5 5 2.7 9.4 1.6 11.4a1.2 1.2 0 0 0 0 1.2C2.7 14.6 6.5 19 12 19s9.3-4.4 10.4-6.4a1.2 1.2 0 0 0 0-1.2C21.3 9.4 17.5 5 12 5Zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z" fill="currentColor"/></svg>';
+const CURSOR = '<svg viewBox="0 0 32 32"><path d="M4 2.5v23.2l6.1-5.6 3.9 9 4.2-1.8-3.9-8.9 8.3-.4Z" fill="#FFFFFF" stroke="#16181A" stroke-width="2" stroke-linejoin="round"/></svg>';
+
+const role = (name) => `<span class="mention">@${esc(name)}</span>`;
+const ok = (html) => `<div class="embed"><div class="st">${CHECK}<div>${html}</div></div></div>`;
+const code = (s) => `<span class="code">${esc(s)}</span>`;
+
+// ---- Kaivor's words, copied from aurora-bot ----
+const MSG_ID = '1312874460196175893';
+const POST = ',buttonrole post {embed}$v{title: Pick your roles}';
+// reactions.ts brPost: ctx.success(`Posted. Attach buttons with \`${ctx.prefix}buttonrole add ${message.id} <role> <style> <label>\`.`)
+const R_POSTED = ok(`Posted. Attach buttons with ${code(`,buttonrole add ${MSG_ID} <role> <style> <label>`)}.`);
+// reactions.ts brAdd: the label defaults to the role's name; ctx.success(`Added a ${style.toLowerCase()} button for ${role}.`)
+const ROLES = [
+  { name: 'Artist', style: 'green' },
+  { name: 'Gamer', style: 'blurple' },
+  { name: 'Movie Night', style: 'gray' },
+];
+const addCmdText = (r) => `,buttonrole add ${MSG_ID} @${r.name} ${r.style}`;
+const addCmdHTML = (r) => `${esc(`,buttonrole add ${MSG_ID} `)}${role(r.name)} ${r.style}`;
+const R_ADDED = (r) => ok(`Added a ${r.style} button for ${role(r.name)}.`);
+// services/reactions handleButtonRole: ephemeral `Added ${role}.` / `Removed ${role}.`
+const EPH = (html) => `<div class="text">${html}</div><div class="eph">${EYE}<span>Only you can see this</span><span>·</span><a>Dismiss message</a></div>`;
+
+function panel(n, pressed = -1) {
+  const b = ROLES.slice(0, n).map((r, i) => `<span class="btn ${r.style}${i === pressed ? ' down' : ''}" data-b="${i}">${esc(r.name)}</span>`).join('');
+  return `<div class="embed plain"><div class="title">Pick your roles</div></div>${n ? `<div class="btns">${b}</div>` : ''}`;
+}
+
+// ---- the lift panel: three round buttons; `lit` 0..1 lights the top one, `press` 0..1 pushes it in ----
+function liftSVG(lit, press) {
+  const plate = '#C9C6BD', edge = '#A9A59B', ring = '#8C887E';
+  const ys = [190, 380, 570];
+  const btn = ys.map((y, i) => {
+    const on = i === 0 ? lit : 0;
+    const pr = i === 0 ? press : 0;
+    const r = 92 - pr * 6;
+    const fill = on > 0 ? mix('#EDEBE5', '#C86BD8', on) : '#EDEBE5';
+    return `<circle cx="210" cy="${y}" r="112" fill="${edge}"/>
+            <circle cx="210" cy="${y}" r="104" fill="${ring}"/>
+            <circle cx="210" cy="${y + 4 - pr * 4}" r="${r}" fill="#6F6B62"/>
+            <circle cx="210" cy="${y}" r="${r}" fill="${fill}"/>
+            <circle cx="210" cy="${y}" r="${r - 26}" fill="none" stroke="${on > 0.5 ? '#F6E6F9' : '#D6D3CB'}" stroke-width="6"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 420 760">
+    <rect x="0" y="0" width="420" height="760" rx="26" fill="${edge}"/>
+    <rect x="12" y="12" width="396" height="736" rx="18" fill="${plate}"/>
+    <circle cx="44" cy="44" r="9" fill="${edge}"/><circle cx="376" cy="44" r="9" fill="${edge}"/>
+    <circle cx="44" cy="716" r="9" fill="${edge}"/><circle cx="376" cy="716" r="9" fill="${edge}"/>
+    ${btn}
+  </svg>`;
+}
+function mix(a, b, t) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return '#' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+
+// ---- chat ----
+function msgHTML(m) {
+  const u = U[m.u];
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.app ? '<span class="app">APP</span>' : '';
+  let ref = '';
+  if (m.ref) {
+    const r = U[m.ref.u];
+    const mini = r.bot ? `<span class="mini"><img src="../../assets/icon-512.png"></span>` : `<span class="mini" style="background:${r.bg}">${r.i}</span>`;
+    ref = `<div class="ref">${mini}<span class="rn"${r.color ? ` style="color:${r.color}"` : ''}>${r.name}</span><span class="rt${m.ref.cmd ? ' cmd' : ''}">${m.ref.html}</span></div>`;
+  }
+  let content = '';
+  if (m.html) content += `<div class="text${m.cmd ? ' cmd' : ''}">${m.html}</div>`;
+  else if (m.text) content += `<div class="text">${esc(m.text)}</div>`;
+  if (m.extra) content += m.extra;
+  const who = `<span class="who"${u.color ? ` style="color:${u.color}"` : ''}>${u.name}</span>`;
+  return `<div class="msg">${ref}<div class="row">${av}<div class="body"><div class="meta">${who}${app}<span class="time">${m.time}</span></div>${content}</div></div></div>`;
+}
+function renderChat(el, t, msgs, opts = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const head = `<span class="hash">#</span><span class="name">${opts.channel}</span>${opts.topic ? `<span class="topic">${opts.topic}</span>` : ''}`;
+  const typed = opts.typed || '';
+  const input = opts.noInput ? '' : `<div class="input"><span class="plus">+</span>${typed
+    ? `<span class="typed">${esc(typed)}${opts.caret ? '<span class="caret"></span>' : ''}</span>`
+    : `<span class="ph">Message #${opts.channel}</span>`}</div>`;
+  el.innerHTML = `<div class="top">${head}</div><div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${input}`;
+  if (newest && newest.at >= 0) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(sec, sel, t, start, gap) {
+  sec.querySelectorAll(sel + ' .line > span').forEach((s, i) => {
+    const a = Array.isArray(start) ? start[i] : start + i * gap;
+    const e = out4(p(t, a, 0.32));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function rise(id, t, a) {
+  const el = document.getElementById(id), q = out4(p(t, a, 0.3));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * 24}px)`;
+}
+
+// a cursor that eases in and out between two points, with a small press at `press`
+function cursorAt(el, t, from, to, a, d, press) {
+  const e = inout(p(t, a, d));
+  const x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e;
+  const down = t >= press - 0.06 && t < press + 0.1;
+  el.innerHTML = CURSOR;
+  el.style.opacity = String(out4(p(t, a - 0.2, 0.2)));
+  el.style.transform = `translate(${x - 8}px, ${y - 6}px) scale(${down ? 0.86 : 1})`;
+}
+function centreOf(sel) {
+  const r = document.querySelector(sel).getBoundingClientRect();
+  return [r.left + r.width * 0.55, r.top + r.height * 0.6];
+}
+
+function cardHTML(roles) {
+  const u = U.juniper;
+  const pills = roles.map((r) => `<span class="rp" style="${r.style || ''}"><i style="background:${r.dot}"></i>${r.name}</span>`).join('');
+  return `<div class="top"><div class="big" style="background:${u.bg}">${u.i}</div><div class="nm">juniper</div></div>
+          <div class="hd">Roles</div><div class="roles">${pills}</div>`;
+}
+
+// ---- timings (seconds within the shot), on the beat grid; sound.py uses the same beats ----
+const H_MSG = [0.5, 1, 1.5, 2, 2.5, 3].map(B), H_L2 = B(3.5);
+const T_LIT = B(1), T_L = [B(0.25), B(1.25)];
+const C_TYPE = B(0.25), C_SEND = [B(2.25), B(4), B(5.5)], C_REPLY = [B(2.75), B(4.5), B(6)], C_SUB = B(6.5);
+const R_CUR = B(0.75), R_CUR_D = B(1.25), R_PRESS = B(2.25), R_EPH = B(2.75), R_ROLE = B(3.25), R_SUB = B(5);
+const F_CUR = B(1.0), F_CUR_D = B(0.5), F_PRESS = B(1.75), F_EPH = B(2.25), F_SUB = B(3);
+window.T = { H_MSG, H_L2, T_LIT, C_TYPE, C_SEND, C_REPLY, R_PRESS, R_EPH, R_ROLE, F_PRESS, F_EPH };
+
+const S = [...document.querySelectorAll('.shot')];
+
+const HOOK_MSGS = [
+  { u: 'juniper', text: 'can someone give me the artist role?', at: H_MSG[0], time: 'Today at 09:12' },
+  { u: 'otto', text: 'mods, gamer role pls', at: H_MSG[1], time: 'Today at 09:40' },
+  { u: 'wren', text: 'how do i get the movie night role', at: H_MSG[2], time: 'Today at 10:05' },
+  { u: 'kit', text: 'artist role please', at: H_MSG[3], time: 'Today at 10:31' },
+  { u: 'noor', text: 'is there a gamer role?', at: H_MSG[4], time: 'Today at 11:02' },
+  { u: 'bea', text: 'anyone? movie night role', at: H_MSG[5], time: 'Today at 11:40' },
+];
+
+const MEMBER = { name: 'Member', dot: '#949BA4' };
+const ARTIST = { name: 'Artist', dot: '#C86BD8' };
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, '.head', t, [0.02, H_L2], 0);
+    renderChat(document.getElementById('chat0'), t, [
+      { u: 'otto', text: 'morning all', at: -1, time: 'Today at 08:58' },
+      { u: 'sol', text: 'morning! coffee first', at: -1, time: 'Today at 09:03' },
+      ...HOOK_MSGS,
+    ], { channel: 'general', topic: 'Larkspur' });
+  } else if (shot === 1) {
+    const e = out4(p(t, 0, 0.25));
+    const el = document.getElementById('lift1');
+    const press = t >= T_LIT - 0.1 && t < T_LIT + 0.12 ? 1 : 0;
+    const lit = out4(p(t, T_LIT, 0.12));
+    el.innerHTML = liftSVG(lit, press);
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 30}px)`;
+    lines(sec, '.head', t, T_L, 0);
+  } else if (shot === 2) {
+    const n = C_REPLY.filter((a) => t >= a).length;           // buttons on the panel so far
+    const msgs = [
+      { u: 'otto', text: 'is this where the roles go?', at: -1, time: 'Today at 11:49' },
+      { u: 'sol', text: 'yep, one sec', at: -1, time: 'Today at 11:50' },
+      { u: 'sol', cmd: true, html: esc(POST), at: -1, time: 'Today at 11:51' },
+      { u: 'bot', extra: panel(n), at: -1, time: 'Today at 11:51' },
+      { u: 'bot', ref: { u: 'sol', html: esc(POST), cmd: true }, extra: R_POSTED, at: -1, time: 'Today at 11:51' },
+    ];
+    ROLES.forEach((r, i) => {
+      msgs.push({ u: 'sol', cmd: true, html: addCmdHTML(r), at: C_SEND[i], time: 'Today at 11:52' });
+      msgs.push({ u: 'bot', ref: { u: 'sol', html: esc(addCmdText(r)), cmd: true }, extra: R_ADDED(r), at: C_REPLY[i], time: 'Today at 11:52' });
+    });
+    // sol types the first command; the next two are pasted and sent
+    let typed = '', caret = false;
+    const c0 = addCmdText(ROLES[0]);
+    if (t >= C_TYPE && t < C_SEND[0]) { typed = c0.slice(0, Math.ceil(c0.length * inout(p(t, C_TYPE, C_SEND[0] - C_TYPE - 0.15)))); caret = true; }
+    for (let i = 1; i < 3; i++) if (t >= C_SEND[i] - B(0.75) && t < C_SEND[i]) { typed = addCmdText(ROLES[i]); caret = true; }
+    renderChat(document.getElementById('chat2'), t, msgs, { channel: 'roles', topic: 'Larkspur', typed, caret });
+    rise('sub2', t, C_SUB);
+  } else if (shot === 3) {
+    const pressed = t >= R_PRESS - 0.06 && t < R_PRESS + 0.14 ? 0 : -1;
+    const msgs = [
+      { u: 'bot', extra: panel(3, pressed), at: -1, time: 'Today at 11:51' },
+      { u: 'bot', ref: { u: 'bot', html: 'Pick your roles' }, extra: EPH(`Added ${role('Artist')}.`), at: R_EPH, time: 'Today at 11:54' },
+    ];
+    renderChat(document.getElementById('chat3'), t, msgs, { channel: 'roles', topic: 'Larkspur' });
+    const card = document.getElementById('card3');
+    const roles = [MEMBER];
+    if (t >= R_ROLE) { const e = out4(p(t, R_ROLE, 0.25)); roles.push({ ...ARTIST, style: `opacity:${e};transform:scale(${0.8 + 0.2 * e})` }); }
+    card.innerHTML = cardHTML(roles);
+    const target = centreOf('#chat3 .btn[data-b="0"]');
+    cursorAt(document.getElementById('cur3'), t, [760, 1500], target, R_CUR, R_CUR_D, R_PRESS);
+    rise('sub3', t, R_SUB);
+  } else if (shot === 4) {
+    lines(sec, '.head', t, 0.0, B(0.5));
+    const pressed = t >= F_PRESS - 0.06 && t < F_PRESS + 0.14 ? 0 : -1;
+    const msgs = [
+      { u: 'bot', extra: panel(3, pressed), at: -1, time: 'Today at 11:51' },
+      { u: 'bot', ref: { u: 'bot', html: 'Pick your roles' }, extra: EPH(`Removed ${role('Artist')}.`), at: F_EPH, time: 'Today at 11:55' },
+    ];
+    renderChat(document.getElementById('chat4'), t, msgs, { channel: 'roles', topic: 'Larkspur', noInput: true });
+    // the panel may have scrolled up; aim at wherever the Artist button is now
+    const btn = document.querySelector('#chat4 .btn[data-b="0"]');
+    const r = btn.getBoundingClientRect();
+    const target = [r.left + r.width * 0.55, Math.max(r.top + r.height * 0.6, 780)];
+    cursorAt(document.getElementById('cur4'), t, [840, 1250], target, F_CUR, F_CUR_D, F_PRESS);
+    rise('sub4', t, F_SUB);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.4));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, '.head', t, 0.1, 0.1);
+    rise('tag5', t, B(1));
+    rise('pills5', t, B(2));
+    rise('url5', t, B(3));
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

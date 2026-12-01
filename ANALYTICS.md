@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-01
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-30 posts (server counters) never went out either**: both are still listed as scheduled (PENDING, saved as drafts) for 16:00 and 18:00 yesterday, so nothing has published since 11-12 and the export is unchanged.
+
+**What changed since 11-30:** two views. Repeating events (11-12, "game night was yesterday. nobody made the event.") is still the top at **325** views, 5 likes, 1 share. Next: privacy opt-out (11-04) 315 views, role shop (11-05) 307 views. The November band is 206–325.
+
+**What seems to work:** unchanged: one concrete, relatable moment that went wrong, told plainly, with a number in it, where Kaivor does the work.
+
+**Signal strength: weak.** No new data for nineteen days; the last eighteen videos have not been seen by anyone, and 325 vs 315 is noise.
+
+**What today's video does with it:** nothing new has shipped since `d62b1be` (public access, developer-only), so it picks button roles (an older member-facing feature with no video yet): a relatable server moment with a number in the hook ("6 role requests. Still waiting."), two staff commands, and a member pressing a button to get the role herself, then pressing again to take it off. The caption opens on that moment.
+
 ## 2026-11-30
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-29 posts (VoiceMaster) also never went out**: both show ERROR "You have reached your Metricool account limit.", so nothing has published since 11-12 and the export is unchanged.
