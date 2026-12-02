@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-02
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works again:** both 12-01 posts (button roles) show PUBLISHED on TikTok and YouTube, the first to go out since 11-12. They are under 48 hours old, so they are left out, and the analytics export still only lists videos up to 11-12.
+
+**What changed since 12-01:** nothing. Repeating events (11-12, "game night was yesterday. nobody made the event.") is still the top at **325** views, 5 likes, 1 share. Next: privacy opt-out (11-04) 315 views, role shop (11-05) 307 views. The November band is 206–325.
+
+**What seems to work:** unchanged: one concrete, relatable moment that went wrong, told plainly, with a number in it, where Kaivor does the work.
+
+**Signal strength: weak.** 325 vs 315 is noise. The first real new data point will be the 12-01 button roles video once it is 48 hours old.
+
+**What today's video does with it:** nothing new has shipped since `d62b1be` (public access, developer-only), so it picks booster roles (an older member-facing feature with no video yet): a relatable server moment with a number in the hook ("2 boosts. Same plain name."), one command typed by the booster herself, and her name turning sunset in the member list. The caption opens on that moment.
+
 ## 2026-12-01
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns only the 11-01 Short, without numbers, so this read is TikTok only. **The 11-30 posts (server counters) never went out either**: both are still listed as scheduled (PENDING, saved as drafts) for 16:00 and 18:00 yesterday, so nothing has published since 11-12 and the export is unchanged.
