@@ -1,0 +1,402 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: Autoroles, `autorole add <role>` (aurora-bot src/commands/roles/autorole.ts,
+  src/services/roles/autorole.ts, src/events/listeners/guildMemberAdd.ts, src/commands/roles/role.ts,
+  src/permissions/hierarchy.ts, src/framework/dispatcher.ts, src/framework/embeds.ts). Not a new commit: nothing
+  showable has shipped since d62b1be (public access, developer-only), so this is an older feature with no video yet.
+  Look: "name badge": tobacco brown #2E2420 and badge stock #EDE7DC alternating by shot, one accent: badge blue
+  #4C7DF0 (deep badge blue #2150C4 on light). A flat "HELLO / my role is" sticker whose name is written in marker on
+  the turn, a profile card that gets the Member role the moment juno joins.
+  Familjen Grotesk 700 for headlines, Hind for the UI and copy, Permanent Marker only for the hand-written badge,
+  Ubuntu Sans Mono only for commands.
+  Facts checked in aurora-bot:
+    - role.ts `role add`: usage `<member> <role>`, example `role add @user Member`, reply
+        ctx.success(`Added ${target.toString()} to ${member.toString()}.`).
+    - autorole.ts `autorole add` (alias `autorole set`): usage `<role> [--bots] [--all] [--onboarded]`, description
+        "Give a role to everyone who joins. Members only by default; add --bots for bots, or --all for both."
+        Reply for a new autorole without Rules Screening (scope HUMANS -> label "members", backfill `role humans`):
+        `${role} will be given to members who join.\nTo give it to the members already here, use \`,role humans <id>\`.`
+    - services/roles/autorole.ts autoRoleProblem -> selfServeRoleProblem: a role with staff permissions
+        (STAFF_ROLE_PERMISSIONS: Ban, Kick, Manage Messages, Moderate Members and so on) gives
+        "That role has moderation permissions, and an autorole goes to everyone who joins." It is thrown as a UserError,
+        replied as errorEmbed(withUsage(...)) (dispatcher.ts), which adds "\nUsage: `,autorole add <role> [--bots]
+        [--all] [--onboarded]`" for a prefix command. MAX_AUTO_ROLES = 10.
+    - guildMemberAdd.ts calls giveAutoRoles(member) on every join (one role per request).
+    - embeds.ts: successEmbed #5BC98C, errorEmbed #E0575B, icon then the sentence.
+  "Lantern" is a made-up server; teo, bea, sol, rin, pax, ivy, noor and juno are made-up users. The role ID is made up.
+  Sound: own sound (music/ is empty), 138.46 BPM (26 frames a beat); every shot is a whole number of beats (sound.py).
+-->
+<style>
+@font-face { font-family: 'Fg'; font-weight: 700; src: url('../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-700-normal.woff2'); }
+@font-face { font-family: 'Fg'; font-weight: 600; src: url('../../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-600-normal.woff2'); }
+@font-face { font-family: 'Hd'; font-weight: 400; src: url('../../node_modules/@fontsource/hind/files/hind-latin-400-normal.woff2'); }
+@font-face { font-family: 'Hd'; font-weight: 500; src: url('../../node_modules/@fontsource/hind/files/hind-latin-500-normal.woff2'); }
+@font-face { font-family: 'Hd'; font-weight: 600; src: url('../../node_modules/@fontsource/hind/files/hind-latin-600-normal.woff2'); }
+@font-face { font-family: 'Hd'; font-weight: 700; src: url('../../node_modules/@fontsource/hind/files/hind-latin-700-normal.woff2'); }
+@font-face { font-family: 'Mk'; font-weight: 400; src: url('../../node_modules/@fontsource/permanent-marker/files/permanent-marker-latin-400-normal.woff2'); }
+@font-face { font-family: 'Um'; font-weight: 400; src: url('../../node_modules/@fontsource/ubuntu-sans-mono/files/ubuntu-sans-mono-latin-400-normal.woff2'); }
+@font-face { font-family: 'Um'; font-weight: 500; src: url('../../node_modules/@fontsource/ubuntu-sans-mono/files/ubuntu-sans-mono-latin-500-normal.woff2'); }
+
+:root { --dk: #2E2420; --stock: #EDE7DC; --txt: #2B2320; --blue: #4C7DF0; --blueDk: #2150C4; --softLt: #6E6359; --softDk: #C4B8AC; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--stock); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--dk); color: var(--stock); }
+.light { background: var(--stock); color: var(--txt); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Fg'; font-weight: 700; letter-spacing: -0.025em; }
+.line { display: block; overflow: hidden; padding: 0.02em 0 0.1em; margin-bottom: -0.08em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { font-family: 'Hd'; font-weight: 600; font-size: 31px; letter-spacing: 0.18em; text-transform: uppercase; position: absolute; left: 0; right: 0; text-align: center; padding-left: 0.18em; height: 44px; line-height: 44px; overflow: hidden; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-family: 'Hd'; font-weight: 500; font-size: 48px; line-height: 1.25; }
+.sub .c { font-family: 'Um'; font-weight: 500; font-size: 0.9em; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 10px; overflow: hidden;
+        font-family: 'Hd'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 90px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 500; }
+.chat .top .name { font-size: 36px; font-weight: 700; color: #F2F3F5; padding-top: 6px; }
+.chat .top .topic { font-size: 28px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; font-weight: 500; padding-top: 6px; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 14px; }
+.msg { padding: 10px 32px; overflow: hidden; position: relative; }
+.msg .row { display: flex; gap: 24px; }
+.av { width: 80px; height: 80px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 34px; color: #fff; overflow: hidden; padding-top: 4px; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: center; gap: 12px; height: 44px; }
+.who { font-size: 35px; font-weight: 700; color: #F2F3F5; padding-top: 5px; }
+.app { font-size: 20px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 5px 9px 2px; }
+.time { font-size: 25px; color: #949BA4; font-weight: 500; padding-top: 5px; }
+.text { font-size: 37px; line-height: 1.34; color: #DBDEE1; margin-top: 2px; font-weight: 400; }
+.text.cmd { font-family: 'Um'; font-weight: 400; font-size: 34px; line-height: 1.45; overflow-wrap: anywhere; }
+.mention { border-radius: 4px; padding: 0 6px; font-weight: 600; font-family: 'Hd'; white-space: nowrap; color: #C9CDFB; background: rgba(88,101,242,0.3); }
+.code { font-family: 'Um'; font-size: 0.86em; background: #1E1F22; border-radius: 5px; padding: 1px 7px; }
+.embed { margin-top: 8px; background: #2B2D31; border-radius: 5px; border-left: 8px solid #5BC98C; padding: 18px 26px 18px; max-width: 830px; font-size: 35px; line-height: 1.42; font-weight: 400; }
+.embed.err { border-left-color: #E0575B; }
+.embed .code { white-space: normal; overflow-wrap: normal; word-break: keep-all; }
+.embed .st { display: flex; gap: 14px; align-items: flex-start; }
+.embed .st > div { min-width: 0; }
+.embed .st > svg { width: 38px; height: 38px; flex: none; margin-top: 4px; }
+.ref { display: flex; align-items: center; gap: 10px; height: 40px; margin-left: 40px; padding-left: 64px; position: relative; font-size: 27px; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.ref::before { content: ''; position: absolute; left: 0; top: 19px; width: 52px; height: 24px; border-left: 4px solid #4E5058; border-top: 4px solid #4E5058; border-top-left-radius: 12px; }
+.ref .mini { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; overflow: hidden; }
+.ref .rn { font-weight: 700; color: #DBDEE1; padding-top: 4px; }
+.ref .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; padding-top: 4px; }
+.ref .rt.cmd { font-family: 'Um'; font-size: 26px; padding-top: 0; }
+.ref .mention { font-size: 26px; }
+.sys { display: flex; align-items: center; gap: 24px; padding: 12px 32px; font-size: 34px; color: #B5BAC1; }
+.sys .ic { width: 80px; flex: none; display: flex; justify-content: center; }
+.sys .ic svg { width: 40px; height: 40px; }
+.sys span { padding-top: 5px; }
+.sys b { color: #F2F3F5; font-weight: 700; }
+.input { flex: none; margin: 0 22px 22px; min-height: 92px; background: #383A40; border-radius: 10px; display: flex; align-items: center; gap: 20px; padding: 16px 24px; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+.ph { font-size: 33px; color: #6D6F78; white-space: nowrap; overflow: hidden; font-weight: 400; padding-top: 5px; }
+.typed { font-family: 'Um'; font-weight: 400; font-size: 34px; color: #DBDEE1; line-height: 1.4; overflow-wrap: anywhere; }
+.caret { display: inline-block; width: 3px; height: 38px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+
+/* profile card */
+.card { position: absolute; left: 60px; width: 960px; background: #232428; border-radius: 10px; font-family: 'Hd'; color: #DBDEE1; padding: 34px 40px 38px; }
+.card .top { display: flex; align-items: center; gap: 28px; }
+.card .big { width: 112px; height: 112px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 700; color: #fff; flex: none; padding-top: 6px; }
+.card .nm { font-size: 48px; font-weight: 700; color: #F2F3F5; padding-top: 8px; }
+.card .since { font-size: 28px; color: #949BA4; font-weight: 500; }
+.card .hd { font-size: 25px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #B5BAC1; margin: 28px 0 16px; }
+.card.big2 { padding: 40px 44px 46px; }
+.card.big2 .big { width: 128px; height: 128px; font-size: 54px; }
+.card.big2 .nm { font-size: 54px; }
+.card.big2 .rp { height: 66px; font-size: 35px; }
+.card .roles { display: flex; gap: 14px; flex-wrap: wrap; min-height: 58px; align-items: center; }
+.card .none { font-size: 31px; color: #80848E; font-style: italic; padding-top: 4px; }
+.rp { display: inline-flex; align-items: center; gap: 12px; height: 58px; padding: 4px 22px 0 18px; background: #2E3035; border-radius: 8px; font-size: 31px; font-weight: 600; color: #DBDEE1; white-space: nowrap; transform-origin: left center; }
+.rp i { width: 22px; height: 22px; border-radius: 50%; display: block; margin-top: -4px; }
+
+/* the name badge on the turn */
+.badge { position: absolute; left: 50%; width: 760px; height: 520px; margin-left: -380px; }
+.badge svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.pills { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pill { font-family: 'Um'; font-weight: 500; font-size: 44px; padding: 20px 36px; white-space: nowrap; border-radius: 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Fg'; font-weight: 700; font-size: 104px; letter-spacing: -0.025em; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark) -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:110px;font-size:124px;line-height:1.06">
+    <span class="line"><span><span style="color:var(--blue)">4</span> joined.</span></span>
+    <span class="line"><span><span style="color:var(--blue)">4</span> roles by hand.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:480px;height:1300px"></div>
+</section>
+
+<!-- 1 turn (light) -->
+<section class="shot light" id="s1">
+  <div class="badge" id="badge1" style="top:360px"></div>
+  <div class="head" style="top:1010px;font-size:136px;line-height:1.06">
+    <span class="line"><span>Stop handing</span></span>
+    <span class="line"><span>them <span style="color:var(--blueDk)">out.</span></span></span>
+  </div>
+</section>
+
+<!-- 2 command (dark) -->
+<section class="shot dark" id="s2">
+  <div class="kicker" style="top:250px;color:var(--blue)">Lantern, #staff, next morning</div>
+  <div class="chat" id="chat2" style="top:320px;height:1160px"></div>
+  <div class="sub" id="sub2" style="top:1545px;color:var(--softDk)">One command.<br>Members only by default.</div>
+</section>
+
+<!-- 3 result (light) -->
+<section class="shot light" id="s3">
+  <div class="kicker" style="top:290px;color:var(--blueDk)">The next join</div>
+  <div class="chat" id="chat3" style="top:360px;height:640px"></div>
+  <div class="card big2" id="card3" style="top:1050px"></div>
+  <div class="sub" id="sub3" style="top:1520px;color:var(--softLt)">Nobody typed a thing.</div>
+</section>
+
+<!-- 4 fact (dark) -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:250px;font-size:128px;line-height:1.06">
+    <span class="line"><span>Mod roles?</span></span>
+    <span class="line"><span style="color:var(--blue)">Refused.</span></span>
+  </div>
+  <div class="chat" id="chat4" style="top:640px;height:560px"></div>
+  <div class="sub" id="sub4" style="top:1330px;color:var(--softDk)">An autorole goes to everyone<br>who joins. Up to 10 of them.</div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:420px">
+  <div class="kicker" style="top:730px;color:var(--blueDk)">Built into Kaivor</div>
+  <div class="head" style="top:790px;font-size:140px;line-height:1.06">
+    <span class="line"><span>Autoroles</span></span>
+  </div>
+  <div class="sub" id="tag5" style="top:975px;color:var(--softLt);font-size:44px">Give a role to everyone who joins.</div>
+  <div class="pills" id="pills5" style="top:1080px"><span class="pill" style="background:var(--dk);color:var(--stock)">,autorole add @Member</span></div>
+  <div class="url" style="top:1235px;color:var(--txt)" id="url5">kaivor.space</div>
+</section>
+
+<script>
+const FPS = 60;
+const BEAT_FRAMES = 26;
+const BEAT = BEAT_FRAMES / FPS;           // 0.43333 s, 138.46 BPM
+const beats = [8, 4, 10, 9, 7, 8];
+const names = ['hook', 'turn', 'command', 'result', 'fact', 'end'];
+window.VIDEO = { fps: FPS, bpm: 60 / BEAT, shots: beats.map((b, i) => ({ name: names[i], seconds: b * BEAT_FRAMES / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const STAFF = '#E3A35E';   // teo's staff role colour (muted)
+const MODS = '#7FB59A';    // the Mods role colour (muted)
+
+const U = {
+  teo:  { name: 'teo', bg: '#4F6E8C', i: 'T', color: STAFF },
+  bea:  { name: 'bea', bg: '#9E4F5E', i: 'B' },
+  sol:  { name: 'sol', bg: '#4E7A5A', i: 'S', color: STAFF },
+  rin:  { name: 'rin', bg: '#8A6A3E', i: 'R' },
+  pax:  { name: 'pax', bg: '#5E5A8E', i: 'P' },
+  ivy:  { name: 'ivy', bg: '#3F7F7A', i: 'I' },
+  noor: { name: 'noor', bg: '#8E5C7A', i: 'N' },
+  juno: { name: 'juno', bg: '#B0663C', i: 'J' },
+  bot:  { name: 'Kaivor', bot: true, app: true },
+};
+
+const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>';
+const CROSS = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#E0575B"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="m8.2 8.2 7.6 7.6M15.8 8.2l-7.6 7.6"/></g></svg>';
+const JOIN = '<svg viewBox="0 0 24 24"><path d="M3 12h14M12 6l6 6-6 6" fill="none" stroke="#3BA55C" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const mention = (name, c) => c
+  ? `<span class="mention" style="color:${c};background:${c}26">@${esc(name)}</span>`
+  : `<span class="mention">@${esc(name)}</span>`;
+const ok = (html) => `<div class="embed"><div class="st">${CHECK}<div>${html}</div></div></div>`;
+const bad = (html) => `<div class="embed err"><div class="st">${CROSS}<div>${html}</div></div></div>`;
+// each token kept whole, so a long command only wraps at spaces
+const code = (s) => `<span class="code">${s.split(' ').map((w) => `<span style="white-space:nowrap">${esc(w)}</span>`).join(' ')}</span>`;
+
+// ---- Kaivor's words, copied from aurora-bot ----
+// role.ts role add: ctx.success(`Added ${target.toString()} to ${member.toString()}.`)
+const cmdRoleAdd = (who) => `,role add ${who} Member`;
+const R_ADDED = (who) => ok(`Added ${mention('Member')} to ${mention(who)}.`);
+// autorole.ts add (new autorole, no Rules Screening, scope HUMANS)
+const ROLE_ID = '1313963807215394867';
+const CMD = ',autorole add @Member';
+const CMD_HTML = `,autorole add ${mention('Member')}`;
+const R_AUTO = ok(`${mention('Member')} will be given to members who join.<br>To give it to the members already here, use ${code(',role humans ' + ROLE_ID)}.`);
+// autoRoleProblem -> selfServeRoleProblem, thrown as UserError; dispatcher.ts withUsage adds the usage line
+const CMD_MODS_HTML = `,autorole add ${mention('Mods', MODS)}`;
+const R_MODS = bad(`That role has moderation permissions, and an autorole goes to everyone who joins.<br>Usage: ${code(',autorole add <role> [--bots] [--all] [--onboarded]')}`);
+
+// ---- the name badge (our own drawing): blue header, "HELLO / my role is", a name written in marker ----
+function badgeSVG(write) {
+  // write: 0..1, how much of the hand-written word is revealed (left to right)
+  const w = 560 * write;
+  return `<svg viewBox="0 0 760 520">
+    <defs><clipPath id="wr"><rect x="100" y="250" width="${w}" height="240"/></clipPath></defs>
+    <rect x="8" y="8" width="744" height="504" rx="34" fill="#FBF8F2" stroke="#2B2320" stroke-width="8"/>
+    <path d="M8 172 V42 a34 34 0 0 1 34 -34 H718 a34 34 0 0 1 34 34 V172 Z" fill="#2150C4" stroke="#2B2320" stroke-width="8" stroke-linejoin="round"/>
+    <text x="380" y="112" text-anchor="middle" font-family="Fg" font-weight="700" font-size="104" fill="#FBF8F2" letter-spacing="2">HELLO</text>
+    <text x="380" y="156" text-anchor="middle" font-family="Hd" font-weight="600" font-size="34" fill="#DCE5FB" letter-spacing="6">MY ROLE IS</text>
+    <g clip-path="url(#wr)"><text x="380" y="410" text-anchor="middle" font-family="Mk" font-size="150" fill="#2B2320" transform="rotate(-3 380 360)">Member</text></g>
+    <rect x="8" y="456" width="744" height="56" rx="0" fill="none"/>
+  </svg>`;
+}
+
+// ---- chat ----
+function msgHTML(m) {
+  if (m.sys) return `<div class="msg sys"><span class="ic">${JOIN}</span><span>${m.sys}</span><span class="time">${m.time}</span></div>`;
+  const u = U[m.u];
+  const av = u.bot ? `<div class="av" style="padding:0"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.app ? '<span class="app">APP</span>' : '';
+  let ref = '';
+  if (m.ref) {
+    const r = U[m.ref.u];
+    ref = `<div class="ref"><span class="mini" style="background:${r.bg}">${r.i}</span><span class="rn"${r.color ? ` style="color:${r.color}"` : ''}>${r.name}</span><span class="rt${m.ref.cmd ? ' cmd' : ''}">${m.ref.html}</span></div>`;
+  }
+  let content = '';
+  if (m.html) content += `<div class="text${m.cmd ? ' cmd' : ''}">${m.html}</div>`;
+  else if (m.text) content += `<div class="text">${esc(m.text)}</div>`;
+  if (m.extra) content += m.extra;
+  const who = `<span class="who"${u.color ? ` style="color:${u.color}"` : ''}>${u.name}</span>`;
+  return `<div class="msg">${ref}<div class="row">${av}<div class="body"><div class="meta">${who}${app}<span class="time">${m.time}</span></div>${content}</div></div></div>`;
+}
+function renderChat(el, t, msgs, opts = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const head = `<span class="hash">#</span><span class="name">${opts.channel}</span>${opts.topic ? `<span class="topic">${opts.topic}</span>` : ''}`;
+  const typed = opts.typed || '';
+  const input = opts.noInput ? '' : `<div class="input"><span class="plus">+</span>${typed
+    ? `<span class="typed">${esc(typed)}${opts.caret ? '<span class="caret"></span>' : ''}</span>`
+    : `<span class="ph">Message #${opts.channel}</span>`}</div>`;
+  el.innerHTML = `<div class="top">${head}</div><div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${input}`;
+  if (newest && newest.at >= 0) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.18));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(sec, sel, t, start, gap) {
+  sec.querySelectorAll(sel + ' .line > span').forEach((s, i) => {
+    const a = Array.isArray(start) ? start[i] : start + i * gap;
+    const e = out4(p(t, a, 0.3));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function rise(id, t, a) {
+  const el = document.getElementById(id), q = out4(p(t, a, 0.3));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * 24}px)`;
+}
+
+function cardHTML(roles) {
+  const u = U.juno;
+  const pills = roles.length
+    ? roles.map((r) => `<span class="rp" style="${r.style || ''}"><i style="background:${r.dot}"></i>${r.name}</span>`).join('')
+    : '<span class="none">No roles</span>';
+  return `<div class="top"><div class="big" style="background:${u.bg}">${u.i}</div><div><div class="nm">juno</div><div class="since">Member since today</div></div></div>
+          <div class="hd">Roles</div><div class="roles">${pills}</div>`;
+}
+
+// ---- timings (seconds within the shot), on the beat grid; sound.py uses the same beats ----
+// hook: four joins, each followed by teo's command and Kaivor's reply (4 joins, 4 commands, 4 replies)
+const H_JOIN = [0.5, 2.25, 4, 5.75].map(B);
+const H_CMD = H_JOIN.map((x) => x + B(0.5));
+const H_REP = H_JOIN.map((x) => x + B(1));
+const H_L = [0.02, B(4)];
+const T_IN = 0, T_WRITE = [B(1), B(2.5)], T_L = [B(0.5), B(1.25)];
+const C_TYPE = B(1), C_SEND = B(4), C_REPLY = B(4.75), C_SUB = B(7);
+const R_JOIN = B(1), R_ROLE = B(1.5), R_SUB = B(4.5);
+const F_SEND = B(1.5), F_REPLY = B(2.25), F_SUB = B(4);
+window.T = { H_JOIN, H_CMD, H_REP, T_WRITE, C_TYPE, C_SEND, C_REPLY, R_JOIN, R_ROLE, F_SEND, F_REPLY };
+
+const S = [...document.querySelectorAll('.shot')];
+const HOOK_USERS = ['rin', 'pax', 'ivy', 'noor'];
+const HOOK_TIMES = ['21:02', '21:47', '22:31', '23:58'];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, '.head', t, H_L, 0);
+    const msgs = [
+      { u: 'bea', text: 'anyone up for a late game?', at: -1, time: 'Today at 20:51' },
+      { u: 'sol', text: 'after this match', at: -1, time: 'Today at 20:52' },
+    ];
+    HOOK_USERS.forEach((who, k) => {
+      const tm = `Today at ${HOOK_TIMES[k]}`;
+      msgs.push({ sys: `<b>${who}</b> joined the server.`, at: H_JOIN[k], time: tm });
+      msgs.push({ u: 'teo', cmd: true, html: esc(cmdRoleAdd(who)), at: H_CMD[k], time: tm });
+      msgs.push({ u: 'bot', ref: { u: 'teo', html: esc(cmdRoleAdd(who)), cmd: true }, extra: R_ADDED(who), at: H_REP[k], time: tm });
+    });
+    renderChat(document.getElementById('chat0'), t, msgs, { channel: 'welcome', topic: 'Lantern' });
+  } else if (shot === 1) {
+    const e = out4(p(t, T_IN, 0.25));
+    const el = document.getElementById('badge1');
+    el.innerHTML = badgeSVG(inout(p(t, T_WRITE[0], T_WRITE[1] - T_WRITE[0])));
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 40}px) rotate(${-2 + 2 * e}deg)`;
+    lines(sec, '.head', t, T_L, 0);
+  } else if (shot === 2) {
+    const msgs = [
+      { u: 'rin', text: 'hi all, thanks for the role last night', at: -1, time: 'Today at 09:02' },
+      { u: 'ivy', text: 'morning', at: -1, time: 'Today at 09:05' },
+      { u: 'bea', text: 'teo were you up till midnight giving out roles', at: -1, time: 'Today at 09:12' },
+      { u: 'teo', text: 'yes. four times.', at: -1, time: 'Today at 09:13' },
+      { u: 'sol', html: `kaivor can do that on join. ${code(',autorole add')}`, at: -1, time: 'Today at 09:13' },
+      { u: 'teo', text: 'oh', at: -1, time: 'Today at 09:14' },
+      { u: 'teo', cmd: true, html: CMD_HTML, at: C_SEND, time: 'Today at 09:14' },
+      { u: 'bot', ref: { u: 'teo', html: CMD_HTML, cmd: true }, extra: R_AUTO, at: C_REPLY, time: 'Today at 09:14' },
+    ];
+    let typed = '', caret = false;
+    if (t >= C_TYPE && t < C_SEND) { typed = CMD.slice(0, Math.ceil(CMD.length * inout(p(t, C_TYPE, C_SEND - C_TYPE - 0.25)))); caret = true; }
+    renderChat(document.getElementById('chat2'), t, msgs, { channel: 'staff', topic: 'Lantern', typed, caret });
+    rise('sub2', t, C_SUB);
+  } else if (shot === 3) {
+    renderChat(document.getElementById('chat3'), t, [
+      { u: 'pax', text: 'morning all', at: -1, time: 'Today at 10:41' },
+      { u: 'bea', text: 'gg last night', at: -1, time: 'Today at 10:58' },
+      { u: 'noor', text: 'rematch tonight?', at: -1, time: 'Today at 11:02' },
+      { sys: '<b>juno</b> joined the server.', at: R_JOIN, time: 'Today at 11:06' },
+    ], { channel: 'welcome', topic: 'Lantern', noInput: true });
+    const card = document.getElementById('card3');
+    const ce = out4(p(t, R_JOIN, 0.25));
+    card.style.opacity = String(ce); card.style.transform = `translateY(${(1 - ce) * 30}px)`;
+    const roles = [];
+    if (t >= R_ROLE) { const q = out4(p(t, R_ROLE, 0.22)); roles.push({ name: 'Member', dot: '#949BA4', style: `opacity:${q};transform:scale(${0.8 + 0.2 * q})` }); }
+    card.innerHTML = cardHTML(roles);
+    rise('sub3', t, R_SUB);
+  } else if (shot === 4) {
+    lines(sec, '.head', t, [0.0, B(2.25)], 0);
+    renderChat(document.getElementById('chat4'), t, [
+      { u: 'teo', cmd: true, html: CMD_MODS_HTML, at: F_SEND, time: 'Today at 09:16' },
+      { u: 'bot', ref: { u: 'teo', html: CMD_MODS_HTML, cmd: true }, extra: R_MODS, at: F_REPLY, time: 'Today at 09:16' },
+    ], { channel: 'staff', topic: 'Lantern', noInput: true });
+    rise('sub4', t, F_SUB);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.4));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, '.head', t, 0.1, 0.1);
+    rise('tag5', t, B(1));
+    rise('pills5', t, B(2));
+    rise('url5', t, B(3));
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

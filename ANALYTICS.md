@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-03
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-02 posts (booster roles) show PUBLISHED on TikTok and YouTube. The 12-01 and 12-02 posts are under 48 hours old (and not in the analytics export yet, which still ends at 11-12), so they are left out.
+
+**What changed since 12-02:** nothing. Repeating events (11-12, "game night was yesterday. nobody made the event.") is still the top at **325** views, 5 likes, 1 share. Next: privacy opt-out (11-04) 315 views, role shop (11-05) 307 views. The November band is 206–325.
+
+**What seems to work:** unchanged: one concrete, relatable moment that went wrong, told plainly, with a number in it, where Kaivor does the work.
+
+**Signal strength: weak.** 325 vs 315 is noise. The 12-01 button roles video is the first new data point once it shows up in the export.
+
+**What today's video does with it:** nothing new has shipped since `d62b1be` (public access, developer-only), so it picks autoroles (an older feature with no video yet that every new member gets): a relatable staff chore with a number in the hook ("4 joined. 4 roles by hand."), one staff command, and the next member getting the role the moment she joins. The caption opens on that chore.
+
 ## 2026-12-02
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works again:** both 12-01 posts (button roles) show PUBLISHED on TikTok and YouTube, the first to go out since 11-12. They are under 48 hours old, so they are left out, and the analytics export still only lists videos up to 11-12.
