@@ -1,0 +1,451 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: Invite tracking, `invites @member` and `invites leaderboard` (aurora-bot src/commands/invites/invites.ts,
+  src/services/invites/attribution.ts, src/services/invites/index.ts, src/utils/text.ts, src/framework/context.ts,
+  src/framework/embeds.ts, .env.example). Not a new commit: nothing showable has shipped since d62b1be (public access,
+  developer-only), so this is an older feature (7215cc7, "Verify invites and add invite tracking commands") with no
+  video yet.
+  Look: "guest list": blue-black #151924 and kraft #DCC8A4 alternating by shot, one accent: wristband violet #8A6CF0
+  (deep violet #4B2FB0 on light), with one full-violet shot for the key fact and an end card on clipboard paper
+  #F5EFE3. A flat clipboard guest list whose rows get ticked on the turn, then teo's 14 invites as a guest list whose
+  six that don't count get struck through while a counter runs 14 -> 8.
+  Rowdies 700 for headlines, Geologica for the UI and copy, Atkinson Hyperlegible Mono only for commands.
+  Facts checked in aurora-bot:
+    - invites.ts `invites`: usage `[member]`, example `invites @member`, no user permission needed (any member).
+        Embed: baseEmbed() (COLORS.default = DEFAULT_EMBED_COLOR #658a95 unless the server sets its own),
+        author `${user.username} · invites`, description `**${verified}** verified ${plural(verified, 'invite')}`,
+        inline fields in this order: "Brought in", "Left the server", "New accounts", "Had been here before",
+        "Not verified yet" (STATUS_LABELS in attribution.ts), footer VERIFIED_RULE:
+        "Verified: still here, never in the server before, account at least a week old, and past any server verification."
+        "Invited by" is only added when Kaivor saw the member join (teo joined before: left out). Sent with ctx.reply,
+        which replies to the command message (context.ts).
+    - attribution.ts inviteStatus: exactly one status per invite, checked left -> rejoin -> newAccount -> unverified,
+        "so the parts of a breakdown always add up to the total": 8 verified + 3 left + 2 new + 1 rejoin + 0 = 14.
+        NEW_ACCOUNT_MS = 7 days.
+    - invites.ts `invites leaderboard`: ranks by verified invites; lines
+        `${badge} <@id> · **${verified}** verified${total > verified ? ` · ${total} brought in` : ''}`, badges 🥇🥈🥉
+        then `#N` padded in code; author `${guild.name} · invites`; footer `You are ${ordinal(n)} · ${VERIFIED_RULE}`
+        when the caller is on the list. One page -> no buttons.
+  "Night Owls" is a made-up server; teo, sol, kit, mira, juno and the 14 invitees are made-up users.
+  Sound: own sound (music/ is empty), 120 BPM (30 frames a beat); every shot is a whole number of beats (sound.py).
+-->
+<style>
+@font-face { font-family: 'Rw'; font-weight: 700; src: url('../../node_modules/@fontsource/rowdies/files/rowdies-latin-700-normal.woff2'); }
+@font-face { font-family: 'Gl'; font-weight: 400; src: url('../../node_modules/@fontsource/geologica/files/geologica-latin-400-normal.woff2'); }
+@font-face { font-family: 'Gl'; font-weight: 500; src: url('../../node_modules/@fontsource/geologica/files/geologica-latin-500-normal.woff2'); }
+@font-face { font-family: 'Gl'; font-weight: 600; src: url('../../node_modules/@fontsource/geologica/files/geologica-latin-600-normal.woff2'); }
+@font-face { font-family: 'Gl'; font-weight: 700; src: url('../../node_modules/@fontsource/geologica/files/geologica-latin-700-normal.woff2'); }
+@font-face { font-family: 'Ah'; font-weight: 400; src: url('../../node_modules/@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-400-normal.woff2'); }
+@font-face { font-family: 'Ah'; font-weight: 600; src: url('../../node_modules/@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-600-normal.woff2'); }
+
+:root { --dk: #151924; --kraft: #DCC8A4; --paper: #F5EFE3; --txt: #231F1A; --vio: #8A6CF0; --vioDk: #4B2FB0; --vioBg: #6448D4;
+        --softLt: #6B5A40; --softDk: #ADB2C0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--kraft); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--dk); color: var(--paper); }
+.light { background: var(--kraft); color: var(--txt); }
+.violet { background: var(--vioBg); color: var(--paper); }
+.paperbg { background: var(--paper); color: var(--txt); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Rw'; font-weight: 700; letter-spacing: -0.01em; }
+.line { display: block; overflow: hidden; padding: 0.04em 0 0.1em; margin-bottom: -0.1em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { font-family: 'Gl'; font-weight: 600; font-size: 30px; letter-spacing: 0.2em; text-transform: uppercase; position: absolute; left: 0; right: 0; text-align: center; padding-left: 0.2em; height: 44px; line-height: 44px; overflow: hidden; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-family: 'Gl'; font-weight: 500; font-size: 46px; line-height: 1.28; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 10px; overflow: hidden;
+        font-family: 'Gl'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 90px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 500; margin-top: -4px; }
+.chat .top .name { font-size: 34px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 27px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; font-weight: 500; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 14px; }
+.msg { padding: 10px 32px; overflow: hidden; position: relative; }
+.msg .row { display: flex; gap: 24px; }
+.av { width: 80px; height: 80px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 34px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: center; gap: 12px; height: 44px; }
+.who { font-size: 33px; font-weight: 700; color: #F2F3F5; }
+.app { font-size: 19px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px 3px; }
+.time { font-size: 24px; color: #949BA4; font-weight: 400; }
+.text { font-size: 35px; line-height: 1.36; color: #DBDEE1; margin-top: 2px; font-weight: 400; }
+.text.cmd { font-family: 'Ah'; font-weight: 400; font-size: 34px; line-height: 1.45; overflow-wrap: anywhere; }
+.mention { border-radius: 4px; padding: 0 6px; font-weight: 500; font-family: 'Gl'; white-space: nowrap; color: #C9CDFB; background: rgba(88,101,242,0.3); }
+.code { font-family: 'Ah'; font-size: 0.86em; background: #1E1F22; border-radius: 5px; padding: 1px 7px; white-space: pre; }
+.ref { display: flex; align-items: center; gap: 10px; height: 40px; margin-left: 40px; padding-left: 64px; position: relative; font-size: 26px; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.ref::before { content: ''; position: absolute; left: 0; top: 19px; width: 52px; height: 24px; border-left: 4px solid #4E5058; border-top: 4px solid #4E5058; border-top-left-radius: 12px; }
+.ref .mini { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; overflow: hidden; }
+.ref .rn { font-weight: 600; color: #DBDEE1; }
+.ref .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.ref .rt.cmd { font-family: 'Ah'; font-size: 25px; }
+.ref .mention { font-size: 25px; }
+.input { flex: none; margin: 0 22px 22px; min-height: 92px; background: #383A40; border-radius: 10px; display: flex; align-items: center; gap: 20px; padding: 16px 24px; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+.ph { font-size: 32px; color: #6D6F78; white-space: nowrap; overflow: hidden; font-weight: 400; }
+.typed { font-family: 'Ah'; font-weight: 400; font-size: 34px; color: #DBDEE1; line-height: 1.4; overflow-wrap: anywhere; }
+.caret { display: inline-block; width: 3px; height: 38px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+
+/* Kaivor's embed (DEFAULT_EMBED_COLOR #658a95) */
+.embed { margin-top: 8px; background: #2B2D31; border-radius: 5px; border-left: 8px solid #658A95; padding: 20px 28px 22px; max-width: 840px; font-size: 32px; line-height: 1.4; font-weight: 400; }
+.embed .au { display: flex; align-items: center; gap: 14px; font-size: 27px; font-weight: 600; color: #F2F3F5; margin-bottom: 10px; }
+.embed .au i { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 19px; font-weight: 700; color: #fff; flex: none; }
+.embed .desc { font-size: 33px; }
+.embed .desc b { font-weight: 700; color: #F2F3F5; }
+.embed .fields { display: grid; grid-template-columns: 1fr 1fr 1fr; column-gap: 26px; row-gap: 16px; margin-top: 18px; }
+.embed .f .fn { font-size: 26px; font-weight: 600; color: #F2F3F5; line-height: 1.25; }
+.embed .f .fv { font-size: 32px; color: #DBDEE1; margin-top: 4px; }
+.embed .ft { margin-top: 18px; font-size: 22px; line-height: 1.38; color: #B5BAC1; font-weight: 400; }
+.embed .lb { font-size: 32px; line-height: 1.62; }
+.embed .lb .md { font-family: 'Noto Color Emoji'; font-size: 36px; line-height: 1; vertical-align: -3px; }
+.embed .lb b { font-weight: 700; color: #F2F3F5; }
+.emo { font-family: 'Noto Color Emoji'; font-size: 0.9em; }
+
+/* clipboard (our own drawing) */
+.clip { position: absolute; left: 50%; }
+.clip .board { position: absolute; inset: 0; background: var(--dk); border-radius: 26px; }
+.clip .sheet { position: absolute; background: var(--paper); border-radius: 6px; overflow: hidden; }
+.clip .metal { position: absolute; left: 50%; background: #B9BCC4; border: 6px solid var(--dk); border-radius: 18px; }
+.clip .gh { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Rw'; font-weight: 700; color: var(--txt); letter-spacing: 0.04em; }
+.gl-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; font-family: 'Gl'; color: var(--txt); border-bottom: 3px solid #E2D8C6; }
+.gl-row .dot { border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; }
+.gl-row .nm { font-weight: 600; position: relative; white-space: nowrap; }
+.gl-row .st { margin-left: auto; font-weight: 500; white-space: nowrap; color: var(--softLt); }
+.gl-row .st b { font-weight: 700; color: var(--vioDk); }
+.gl-row .strike { position: absolute; left: -10px; top: 50%; height: 9px; margin-top: -4px; background: var(--vioDk); border-radius: 5px; transform-origin: left center; }
+.tick { position: absolute; }
+
+.counter { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Rw'; font-weight: 700; color: var(--vioDk); }
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.pills { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+.pill { font-family: 'Ah'; font-weight: 600; font-size: 44px; padding: 20px 36px; white-space: nowrap; border-radius: 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Rw'; font-weight: 700; font-size: 100px; letter-spacing: -0.01em; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark) -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:120px;font-size:118px;line-height:1.08">
+    <span class="line"><span>teo says he</span></span>
+    <span class="line"><span>invited <span style="color:var(--vio)">14.</span></span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:500px;height:1140px"></div>
+</section>
+
+<!-- 1 turn (light) -->
+<section class="shot light" id="s1">
+  <div class="clip" id="clip1" style="top:250px;width:600px;height:760px;margin-left:-300px"></div>
+  <div class="head" style="top:1110px;font-size:140px;line-height:1.06">
+    <span class="line"><span>Kaivor</span></span>
+    <span class="line"><span>kept <span style="color:var(--vioDk)">count.</span></span></span>
+  </div>
+</section>
+
+<!-- 2 command (dark) -->
+<section class="shot dark" id="s2">
+  <div class="kicker" style="top:210px;color:var(--vio)">Night Owls, #general</div>
+  <div class="chat" id="chat2" style="top:280px;height:1240px"></div>
+  <div class="sub" id="sub2" style="top:1580px;color:var(--softDk)">Any member can check.</div>
+</section>
+
+<!-- 3 the guest list (light) -->
+<section class="shot light" id="s3">
+  <div class="counter" id="cnt3" style="top:70px;font-size:250px;line-height:1"></div>
+  <div class="kicker" id="lbl3" style="top:330px;color:var(--txt)"></div>
+  <div class="clip" id="clip3" style="top:410px;width:900px;height:1390px;margin-left:-450px"></div>
+</section>
+
+<!-- 4 leaderboard (dark) -->
+<section class="shot dark" id="s4">
+  <div class="chat" id="chat4" style="top:260px;height:1180px"></div>
+  <div class="sub" id="sub4" style="top:1510px;color:var(--softDk)">Ranked by verified invites.</div>
+</section>
+
+<!-- 5 fact (violet) -->
+<section class="shot violet" id="s5">
+  <div class="head" style="top:440px;font-size:128px;line-height:1.08">
+    <span class="line"><span>Left?</span></span>
+    <span class="line"><span>Rejoined?</span></span>
+    <span class="line"><span>New account?</span></span>
+    <span class="line"><span style="color:var(--dk)">Not counted.</span></span>
+  </div>
+  <div class="sub" id="sub5" style="top:1180px;color:#E6E0FA">Accounts under a week old<br>don't count either.</div>
+</section>
+
+<!-- 6 end card (paper) -->
+<section class="shot paperbg" id="s6">
+  <img class="logo" id="logo6" src="../../assets/kaivor-logo.png" style="top:420px">
+  <div class="kicker" style="top:730px;color:var(--vioDk)">Built into Kaivor</div>
+  <div class="head" style="top:790px;font-size:128px;line-height:1.08">
+    <span class="line"><span>Invite tracking</span></span>
+  </div>
+  <div class="sub" id="tag6" style="top:965px;color:var(--softLt);font-size:44px">See who really brought people in.</div>
+  <div class="pills" id="pills6" style="top:1075px"><span class="pill" style="background:var(--dk);color:var(--paper)">,invites @member</span></div>
+  <div class="url" style="top:1230px;color:var(--txt)" id="url6">kaivor.space</div>
+</section>
+
+<script>
+const FPS = 60;
+const BEAT_FRAMES = 30;
+const BEAT = BEAT_FRAMES / FPS;           // 0.5 s, 120 BPM
+const beats = [6, 3, 8, 8, 7, 5, 6];
+const names = ['hook', 'turn', 'command', 'list', 'leaderboard', 'fact', 'end'];
+window.VIDEO = { fps: FPS, bpm: 60 / BEAT, shots: beats.map((b, i) => ({ name: names[i], seconds: b * BEAT_FRAMES / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const U = {
+  teo:  { name: 'teo', bg: '#4F6E8C', i: 'T' },
+  sol:  { name: 'sol', bg: '#4E7A5A', i: 'S' },
+  kit:  { name: 'kit', bg: '#A0583F', i: 'K' },
+  mira: { name: 'mira', bg: '#8E5C7A', i: 'M', color: '#C9A7E8' },
+  juno: { name: 'juno', bg: '#8A6A3E', i: 'J' },
+  bot:  { name: 'Kaivor', bot: true, app: true },
+};
+
+const mention = (name) => `<span class="mention">@${esc(name)}</span>`;
+const code = (s) => `<span class="code">${esc(s)}</span>`;
+
+// ---- Kaivor's words, copied from aurora-bot ----
+const VERIFIED_RULE = 'Verified: still here, never in the server before, account at least a week old, and past any server verification.';
+// invites.ts `invites @teo`: 8 verified + 3 left + 2 new accounts + 1 rejoin + 0 unverified = 14 brought in
+const CMD = ',invites @teo';
+const CMD_HTML = `,invites ${mention('teo')}`;
+const R_INVITES = `<div class="embed">
+  <div class="au"><i style="background:${U.teo.bg}">T</i>teo · invites</div>
+  <div class="desc"><b>8</b> verified invites</div>
+  <div class="fields">
+    <div class="f"><div class="fn">Brought in</div><div class="fv">14</div></div>
+    <div class="f"><div class="fn">Left the server</div><div class="fv">3</div></div>
+    <div class="f"><div class="fn">New accounts</div><div class="fv">2</div></div>
+    <div class="f"><div class="fn">Had been here before</div><div class="fv">1</div></div>
+    <div class="f"><div class="fn">Not verified yet</div><div class="fv">0</div></div>
+  </div>
+  <div class="ft">${VERIFIED_RULE}</div>
+</div>`;
+// invites.ts `invites leaderboard`, run by teo (2nd)
+const CMD_LB = ',invites leaderboard';
+const md = (m) => `<span class="md">${m}</span>`;
+const R_LB = `<div class="embed">
+  <div class="au"><i style="background:#3E4A7A">N</i>Night Owls · invites</div>
+  <div class="lb">
+    ${md('🥇')} ${mention('sol')} · <b>11</b> verified · 12 brought in<br>
+    ${md('🥈')} ${mention('teo')} · <b>8</b> verified · 14 brought in<br>
+    ${md('🥉')} ${mention('kit')} · <b>5</b> verified<br>
+    ${code('# 4')} ${mention('mira')} · <b>3</b> verified · 4 brought in<br>
+    ${code('# 5')} ${mention('juno')} · <b>2</b> verified
+  </div>
+  <div class="ft">You are 2nd · ${VERIFIED_RULE}</div>
+</div>`;
+
+// ---- chat ----
+function msgHTML(m) {
+  const u = U[m.u];
+  const av = u.bot ? `<div class="av" style="padding:0"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.app ? '<span class="app">APP</span>' : '';
+  let ref = '';
+  if (m.ref) {
+    const r = U[m.ref.u];
+    ref = `<div class="ref"><span class="mini" style="background:${r.bg}">${r.i}</span><span class="rn"${r.color ? ` style="color:${r.color}"` : ''}>${r.name}</span><span class="rt${m.ref.cmd ? ' cmd' : ''}">${m.ref.html}</span></div>`;
+  }
+  let content = '';
+  if (m.html) content += `<div class="text${m.cmd ? ' cmd' : ''}">${m.html}</div>`;
+  else if (m.text) content += `<div class="text">${esc(m.text)}</div>`;
+  if (m.extra) content += m.extra;
+  const who = `<span class="who"${u.color ? ` style="color:${u.color}"` : ''}>${u.name}</span>`;
+  return `<div class="msg">${ref}<div class="row">${av}<div class="body"><div class="meta">${who}${app}<span class="time">${m.time}</span></div>${content}</div></div></div>`;
+}
+function renderChat(el, t, msgs, opts = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const head = `<span class="hash">#</span><span class="name">${opts.channel}</span>${opts.topic ? `<span class="topic">${opts.topic}</span>` : ''}`;
+  const typed = opts.typed || '';
+  const input = opts.noInput ? '' : `<div class="input"><span class="plus">+</span>${typed
+    ? `<span class="typed">${esc(typed)}${opts.caret ? '<span class="caret"></span>' : ''}</span>`
+    : `<span class="ph">Message #${opts.channel}</span>`}</div>`;
+  el.innerHTML = `<div class="top">${head}</div><div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${input}`;
+  if (newest && newest.at >= 0) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.18));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(sec, sel, t, start, gap) {
+  sec.querySelectorAll(sel + ' .line > span').forEach((s, i) => {
+    const a = Array.isArray(start) ? start[i] : start + i * gap;
+    const e = out4(p(t, a, 0.3));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function rise(id, t, a) {
+  const el = document.getElementById(id), q = out4(p(t, a, 0.3));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * 24}px)`;
+}
+
+// ---- clipboard ----
+// a pen tick mark, drawn by `d` (0..1)
+function tickSVG(size, d, color) {
+  const len = 60;
+  return `<svg class="tick" width="${size}" height="${size}" viewBox="0 0 40 40" style="overflow:visible">
+    <path d="M7 21 L16 30 L34 9" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"
+      stroke-dasharray="${len}" stroke-dashoffset="${len * (1 - d)}"/></svg>`;
+}
+function clipFrame(w, h, sheetPad, sheetTop, inner) {
+  const mw = Math.round(w * 0.36);
+  return `<div class="board"></div>
+    <div class="sheet" style="left:${sheetPad}px;right:${sheetPad}px;top:${sheetTop}px;bottom:${sheetPad}px">${inner}</div>
+    <div class="metal" style="top:-26px;width:${mw}px;height:${Math.round(sheetTop + 34)}px;margin-left:${-mw / 2}px"></div>`;
+}
+
+// turn: a short guest list being ticked
+const TURN_ROWS = [['ash', '#5A7A9C'], ['bo', '#9C6A4A'], ['cyra', '#5E8A6A'], ['emi', '#8A5E86'], ['jo', '#6E6A9A']];
+function turnClip(t) {
+  const rowH = 96, top0 = 150;
+  const rows = TURN_ROWS.map(([n, c], k) => {
+    const d = inout(p(t, T_TICK[k], 0.16));
+    return `<div class="gl-row" style="top:${top0 + k * rowH}px;height:${rowH}px;padding:0 34px">
+      <span class="dot" style="width:52px;height:52px;background:${c};font-size:24px">${n[0].toUpperCase()}</span>
+      <span class="nm" style="font-size:40px;margin-left:22px">${n}</span>
+      <span class="st" style="width:56px;height:56px;position:relative">${tickSVG(56, d, '#4B2FB0')}</span></div>`;
+  }).join('');
+  return clipFrame(600, 760, 34, 70,
+    `<div class="gh" style="top:46px;font-size:54px">GUEST LIST</div>${rows}`);
+}
+
+// list: teo's 14 invites; six that don't count get struck through (real STATUS_LABELS)
+const INV = [
+  ['ash', '#5A7A9C', 'v'], ['bo', '#9C6A4A', 'v'], ['cyra', '#5E8A6A', 'v'], ['dex', '#7A6F5E', 'left'],
+  ['emi', '#8A5E86', 'v'], ['fin', '#4F7F84', 'rejoin'], ['gus', '#9A7A3E', 'new'], ['hana', '#A0583F', 'left'],
+  ['ike', '#5A6E9C', 'v'], ['jo', '#6E6A9A', 'v'], ['lux', '#3F7F6A', 'v'], ['moe', '#8C5A5A', 'left'],
+  ['nia', '#7A5E9A', 'v'], ['oli', '#5E7A4A', 'new'],
+];
+const LABEL = { left: 'Left the server', rejoin: 'Had been here before', new: 'New account' };
+// strike order: the 3 who left, the 2 new accounts, the 1 rejoin
+const STRIKE_ORDER = ['dex', 'hana', 'moe', 'gus', 'oli', 'fin'];
+function listClip(t) {
+  const rowH = 78, top0 = 132;
+  const rows = INV.map(([n, c, s], k) => {
+    const si = STRIKE_ORDER.indexOf(n);
+    let st = '', strike = '', fade = 1;
+    if (si >= 0) {
+      const a = L_STRIKE[si], q = out4(p(t, a, 0.2));
+      strike = `<span class="strike" style="width:calc(100% + 20px);transform:scaleX(${q})"></span>`;
+      fade = 1 - 0.45 * q;
+      const lq = out4(p(t, a + 0.06, 0.2));
+      st = `<span class="st" style="font-size:30px;opacity:${lq};transform:translateX(${(1 - lq) * 20}px)">${LABEL[s]}</span>`;
+    } else {
+      const lq = out4(p(t, L_VER, 0.25));
+      st = `<span class="st" style="font-size:30px;opacity:${lq};transform:translateX(${(1 - lq) * 20}px)"><b>Verified</b></span>`;
+    }
+    return `<div class="gl-row" style="top:${top0 + k * rowH}px;height:${rowH}px;padding:0 44px">
+      <span class="dot" style="width:50px;height:50px;background:${c};font-size:23px;opacity:${fade}">${n[0].toUpperCase()}</span>
+      <span class="nm" style="font-size:38px;margin-left:24px;opacity:${fade < 1 ? 0.75 : 1}">${n}${strike}</span>${st}</div>`;
+  }).join('');
+  return clipFrame(900, 1390, 36, 70,
+    `<div class="gh" style="top:44px;font-size:52px">TEO'S INVITES</div>${rows}`);
+}
+
+// ---- timings (seconds within the shot), on the beat grid; sound.py uses the same beats ----
+const H_L = [0.02, B(1)];
+const H_MSG = [B(1.5), B(3), B(4.25)];         // teo's claim, sol, kit
+const T_IN = 0, T_TICK = [0.5, 1, 1.5, 2, 2.5].map((b) => B(b) - 0.08), T_L = [B(0.25), B(0.75)];
+const C_TYPE = B(0.5), C_SEND = B(2.75), C_REPLY = B(3.5), C_SUB = B(5.5);
+const L_STRIKE = [1, 1.5, 2, 3, 3.5, 4.5].map(B), L_VER = B(5.5);
+const LB_SEND = B(0.25), LB_REPLY = B(1), LB_SUB = B(2.5), LB_TEO = B(5);
+const F_L = [0.02, B(0.5), B(1), B(1.75)], F_SUB = B(2.5);
+window.T = { H_MSG, T_TICK, C_TYPE, C_SEND, C_REPLY, L_STRIKE, L_VER, LB_SEND, LB_REPLY, LB_TEO, F_L };
+
+const S = [...document.querySelectorAll('.shot')];
+const CLAIM = "fun fact i've invited 14 people to this server";
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, '.head', t, H_L, 0);
+    renderChat(document.getElementById('chat0'), t, [
+      { u: 'kit', text: 'movie night tonight?', at: -1, time: 'Today at 21:01' },
+      { u: 'juno', text: "who's hosting movie night", at: -1, time: 'Today at 21:02' },
+      { u: 'mira', text: 'me, 10pm in the cinema channel', at: -1, time: 'Today at 21:03' },
+      { u: 'sol', text: 'we need more people tbh', at: -1, time: 'Today at 21:05' },
+      { u: 'teo', text: CLAIM, at: H_MSG[0], time: 'Today at 21:06' },
+      { u: 'sol', text: '14??', at: H_MSG[1], time: 'Today at 21:06' },
+      { u: 'kit', text: 'name one', at: H_MSG[2], time: 'Today at 21:07' },
+    ], { channel: 'general', topic: 'Night Owls' });
+  } else if (shot === 1) {
+    const e = out4(p(t, T_IN, 0.22));
+    const el = document.getElementById('clip1');
+    el.innerHTML = turnClip(t);
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 50}px) rotate(${-3 + 1.5 * e}deg)`;
+    lines(sec, '.head', t, T_L, 0);
+  } else if (shot === 2) {
+    const msgs = [
+      { u: 'teo', text: CLAIM, at: -1, time: 'Today at 21:06' },
+      { u: 'sol', text: '14??', at: -1, time: 'Today at 21:06' },
+      { u: 'kit', text: 'name one', at: -1, time: 'Today at 21:07' },
+      { u: 'teo', text: 'trust me', at: -1, time: 'Today at 21:07' },
+      { u: 'mira', cmd: true, html: CMD_HTML, at: C_SEND, time: 'Today at 21:08' },
+      { u: 'bot', ref: { u: 'mira', html: CMD_HTML, cmd: true }, extra: R_INVITES, at: C_REPLY, time: 'Today at 21:08' },
+    ];
+    let typed = '', caret = false;
+    if (t >= C_TYPE && t < C_SEND) { typed = CMD.slice(0, Math.ceil(CMD.length * inout(p(t, C_TYPE, C_SEND - C_TYPE - 0.2)))); caret = true; }
+    renderChat(document.getElementById('chat2'), t, msgs, { channel: 'general', topic: 'Night Owls', typed, caret });
+    rise('sub2', t, C_SUB);
+  } else if (shot === 3) {
+    const el = document.getElementById('clip3');
+    const e = out4(p(t, 0, 0.25));
+    el.innerHTML = listClip(t);
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 60}px)`;
+    const struck = L_STRIKE.filter((a) => t >= a).length;
+    const cnt = document.getElementById('cnt3');
+    cnt.textContent = String(14 - struck);
+    const ce = out4(p(t, 0, 0.3));
+    cnt.style.opacity = String(ce); cnt.style.transform = `translateY(${(1 - ce) * 30}px)`;
+    // a small knock on every strike
+    const lastA = [...L_STRIKE].reverse().find((a) => t >= a);
+    if (lastA !== undefined) { const k = p(t, lastA, 0.18); cnt.style.transform += ` scale(${1 + 0.06 * (1 - out4(k))})`; }
+    const lbl = document.getElementById('lbl3');
+    lbl.innerHTML = t >= L_VER ? 'verified <span style="color:var(--vioDk)">·</span> the 6 others don\'t count' : struck > 0 ? 'still count' : 'brought in';
+  } else if (shot === 4) {
+    renderChat(document.getElementById('chat4'), t, [
+      { u: 'sol', text: 'so 8', at: -1, time: 'Today at 21:08' },
+      { u: 'kit', text: 'named eight, i guess', at: -1, time: 'Today at 21:08' },
+      { u: 'teo', cmd: true, html: esc(CMD_LB), at: LB_SEND, time: 'Today at 21:09' },
+      { u: 'bot', ref: { u: 'teo', html: esc(CMD_LB), cmd: true }, extra: R_LB, at: LB_REPLY, time: 'Today at 21:09' },
+      { u: 'teo', text: '2nd is fine', at: LB_TEO, time: 'Today at 21:09' },
+    ], { channel: 'general', topic: 'Night Owls', noInput: true });
+    rise('sub4', t, LB_SUB);
+  } else if (shot === 5) {
+    lines(sec, '.head', t, F_L, 0);
+    rise('sub5', t, F_SUB);
+  } else if (shot === 6) {
+    const e = out4(p(t, 0, 0.4));
+    const logo = document.getElementById('logo6');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, '.head', t, 0.1, 0.1);
+    rise('tag6', t, B(1));
+    rise('pills6', t, B(2));
+    rise('url6', t, B(3));
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

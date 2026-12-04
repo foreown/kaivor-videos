@@ -2,6 +2,20 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-04
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-03 posts (autoroles) show PUBLISHED on TikTok and YouTube. The export now includes 12-01, 12-02 and 12-03.
+
+**Best of the videos at least 48 hours old:** button roles (12-01, "6 people asked for a role today.") **350** views, 5 likes, against repeating events (11-12) 328 views, 5 likes, 1 share. That is within 20 %, so by the rule repeating events keeps the top spot on interactions (6 vs 5): a tie in practice.
+
+**The real news is just under the 48-hour line:** booster roles (12-02, "boosted the server twice. same plain name.") has **615** views and 12 likes after about 45 hours, nearly double anything before it. Autoroles (12-03) has 49 views after under a day, too early to read.
+
+**What seems to work:** the three newest are all role features, and the two that a *member* does for themselves (booster roles: she types the command; button roles: she presses the button) beat everything else. The staff chores are in the 280–330 band. Still: one concrete, relatable moment told plainly, with a number in the hook.
+
+**Signal strength: medium for booster roles** (615 vs a 206–350 band is more than noise, but it is one video and not yet 48 hours old), weak for the rest.
+
+**What today's video does with it:** nothing new has shipped since `d62b1be`, so it picks invite tracking (an older feature with no video yet) because any member can run it, not just staff: a relatable, slightly funny moment with a number in the hook ("teo says he invited 14."), a member checking it with one command, and the count dropping 14 → 8 as the invites that don't count are struck through. The caption opens on that moment.
+
 ## 2026-12-03
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-02 posts (booster roles) show PUBLISHED on TikTok and YouTube. The 12-01 and 12-02 posts are under 48 hours old (and not in the analytics export yet, which still ends at 11-12), so they are left out.
