@@ -1,0 +1,419 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: Undo, `undo` (aurora-bot 4742929 "Add the twelve new staff, community and Q&A features", the newest
+  showable commit; src/commands/staff/undo.ts, src/services/undo/index.ts, src/commands/moderation/ban.ts,
+  src/services/moderation/parse.ts, src/framework/context.ts, src/framework/embeds.ts, src/framework/icons.ts,
+  src/services/premium/features.ts).
+  Look: "cassette rewind": tape-deck graphite #1E1C24 and cassette-label cream #ECE3D3 alternating by shot, one accent:
+  tape mint #73D1A8 (deep mint #17714F on light). A flat cassette whose reels spin backwards under a rewind mark on
+  the turn; a moving cursor pressing Kaivor's Confirm button.
+  Righteous for headlines, DM Sans for the chat UI and copy, Commit Mono only for commands.
+  Facts checked in aurora-bot:
+    - ban.ts `ban`: usage `<member> [reason]`, example `ban @user raiding`; reply via respondTo -> ctx.success:
+        `Banned **${tag}** · case #${caseNumber}`; records an undo entry labelled `Banned ${tag}` (discord.js 14.28:
+        tag is the plain username for new usernames).
+    - undo.ts `undo`: no extra flags; asks ctx.confirm(`${UNDO_VERB[kind]}? This undoes: ${label} (${timestamp R}).`),
+        UNDO_VERB.ban = 'Unban'. confirm() is a warnEmbed (#E5A663) with buttons "Confirm" (Danger) and "Cancel"
+        (Secondary); after Confirm the prompt is updated to successEmbed('Confirmed. Working on it.') with no buttons.
+        Then ctx.success(outcome) with performUndo's `Unbanned **${tag}** · case #${caseNumber}` (a new case).
+    - undo/index.ts: kept for an hour (UNDO_TTL_SEC 3600), only the moderator who did it can undo it, and only while
+        they still hold the permission it took; kinds ban, tempban, massban, timeout, jail, lock, lockall.
+    - premium/features.ts: undo is not a Premium feature (free tier).
+    - embeds.ts: successEmbed #5BC98C, warnEmbed #E5A663, an icon then the sentence. ctx.reply replies to the command.
+  Case numbers 41 -> 42 (the unban) -> 43 (the right ban) follow one per action.
+  "Night Owls" is a made-up server; teo, mira, mira_x, sol and kit are made-up users.
+  Sound: own sound (music/ is empty), 112.5 BPM (32 frames a beat); every shot is a whole number of beats (sound.py).
+-->
+<style>
+@font-face { font-family: 'Rg'; font-weight: 400; src: url('../../node_modules/@fontsource/righteous/files/righteous-latin-400-normal.woff2'); }
+@font-face { font-family: 'Dm'; font-weight: 400; src: url('../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-400-normal.woff2'); }
+@font-face { font-family: 'Dm'; font-weight: 500; src: url('../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-500-normal.woff2'); }
+@font-face { font-family: 'Dm'; font-weight: 600; src: url('../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-600-normal.woff2'); }
+@font-face { font-family: 'Dm'; font-weight: 700; src: url('../../node_modules/@fontsource/dm-sans/files/dm-sans-latin-700-normal.woff2'); }
+@font-face { font-family: 'Cm'; font-weight: 400; src: url('../../node_modules/@fontsource/commit-mono/files/commit-mono-latin-400-normal.woff2'); }
+@font-face { font-family: 'Cm'; font-weight: 700; src: url('../../node_modules/@fontsource/commit-mono/files/commit-mono-latin-700-normal.woff2'); }
+
+:root { --dk: #1E1C24; --lt: #ECE3D3; --txt: #24212A; --mint: #73D1A8; --mintDk: #17714F; --softLt: #6A6152; --softDk: #A9A6B4; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--lt); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--dk); color: var(--lt); }
+.light { background: var(--lt); color: var(--txt); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Rg'; font-weight: 400; letter-spacing: -0.005em; }
+.line { display: block; overflow: hidden; padding: 0.04em 0 0.12em; margin-bottom: -0.12em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { font-family: 'Dm'; font-weight: 700; font-size: 30px; letter-spacing: 0.22em; text-transform: uppercase; position: absolute; left: 0; right: 0; text-align: center; padding-left: 0.22em; height: 44px; line-height: 44px; overflow: hidden; }
+.sub { position: absolute; left: 80px; right: 80px; text-align: center; font-family: 'Dm'; font-weight: 500; font-size: 46px; line-height: 1.3; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 8px; overflow: hidden;
+        font-family: 'Dm'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 90px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 28px 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 500; margin-top: -4px; }
+.chat .top .name { font-size: 34px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 27px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; font-weight: 500; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 16px; }
+.msg { padding: 10px 32px; overflow: hidden; position: relative; }
+.msg.cont { padding-top: 0; }
+.msg .row { display: flex; gap: 24px; }
+.av { width: 80px; height: 80px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 34px; color: #fff; overflow: hidden; }
+.av.gap { height: 0; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: center; gap: 12px; height: 44px; }
+.who { font-size: 33px; font-weight: 700; color: #F2F3F5; }
+.app { font-size: 19px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 4px; padding: 3px 9px 3px; }
+.time { font-size: 24px; color: #949BA4; font-weight: 400; }
+.text { font-size: 35px; line-height: 1.36; color: #DBDEE1; margin-top: 2px; font-weight: 400; }
+.text.cmd { font-family: 'Cm'; font-weight: 400; font-size: 34px; line-height: 1.45; }
+.text.cmd .mention { font-family: 'Dm'; }
+.mention { border-radius: 4px; padding: 0 6px; font-weight: 500; white-space: nowrap; color: #C9CDFB; background: rgba(88,101,242,0.3); }
+.ref { display: flex; align-items: center; gap: 10px; height: 40px; margin-left: 40px; padding-left: 64px; position: relative; font-size: 26px; color: #B5BAC1; white-space: nowrap; overflow: hidden; }
+.ref::before { content: ''; position: absolute; left: 0; top: 19px; width: 52px; height: 24px; border-left: 4px solid #4E5058; border-top: 4px solid #4E5058; border-top-left-radius: 12px; }
+.ref .mini { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fff; }
+.ref .rn { font-weight: 600; color: #DBDEE1; }
+.ref .rt { overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.ref .rt.cmd { font-family: 'Cm'; font-size: 25px; }
+.ref .mention { font-size: 25px; font-family: 'Dm'; }
+.input { flex: none; margin: 0 22px 22px; min-height: 92px; background: #383A40; border-radius: 8px; display: flex; align-items: center; gap: 20px; padding: 16px 24px; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 600;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; }
+.ph { font-size: 32px; color: #6D6F78; white-space: nowrap; overflow: hidden; font-weight: 400; }
+.typed { font-family: 'Cm'; font-weight: 400; font-size: 34px; color: #DBDEE1; line-height: 1.4; }
+.caret { display: inline-block; width: 3px; height: 38px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+
+/* Kaivor's status embeds (embeds.ts) */
+.embed { margin-top: 8px; background: #2B2D31; border-radius: 4px; border-left: 8px solid #5BC98C; padding: 18px 26px 18px; max-width: 840px; font-size: 34px; line-height: 1.42; font-weight: 400; }
+.embed.warn { border-left-color: #E5A663; }
+.embed .st { display: flex; gap: 14px; align-items: flex-start; }
+.embed .st svg { width: 38px; height: 38px; flex: none; margin-top: 5px; }
+.embed b { font-weight: 700; color: #F2F3F5; }
+.ts { background: rgba(255,255,255,0.08); border-radius: 4px; padding: 0 2px; white-space: nowrap; }
+.btns { display: flex; gap: 16px; margin-top: 14px; }
+.btn { height: 66px; padding: 0 34px; border-radius: 6px; font-size: 30px; font-weight: 600; color: #fff; display: flex; align-items: center; }
+.btn.red { background: #DA373C; }
+.btn.grey { background: #4E5058; }
+.cursor { position: absolute; width: 58px; height: 58px; left: 0; top: 0; z-index: 5; pointer-events: none; }
+
+/* cassette (our own drawing) */
+.tape { position: absolute; left: 50%; }
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.pills { position: absolute; left: 0; right: 0; display: flex; justify-content: center; flex-wrap: wrap; gap: 18px; padding: 0 70px; }
+.pill { font-family: 'Cm'; font-weight: 700; font-size: 46px; padding: 20px 38px; white-space: nowrap; border-radius: 6px; }
+.chip { font-family: 'Dm'; font-weight: 600; font-size: 40px; padding: 14px 28px; border: 3px solid var(--mint); color: var(--lt); border-radius: 4px; white-space: nowrap; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Rg'; font-size: 100px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark) -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:110px;font-size:122px;line-height:1.06">
+    <span class="line"><span>Banned the</span></span>
+    <span class="line"><span>wrong <span style="color:var(--mint)">mira.</span></span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:470px;height:1250px"></div>
+</section>
+
+<!-- 1 turn (light) -->
+<section class="shot light" id="s1">
+  <div class="tape" id="tape1" style="top:330px;width:760px;height:480px;margin-left:-380px"></div>
+  <div class="head" style="top:1010px;font-size:150px;line-height:1.04">
+    <span class="line"><span>Take it</span></span>
+    <span class="line"><span style="color:var(--mintDk)">back.</span></span>
+  </div>
+</section>
+
+<!-- 2 undo (dark) -->
+<section class="shot dark" id="s2">
+  <div class="kicker" style="top:200px;color:var(--mint)">Night Owls, #general</div>
+  <div class="chat" id="chat2" style="top:270px;height:1250px"></div>
+  <div class="sub" id="sub2" style="top:1585px;color:var(--softDk)">It asks first. Then lifts the ban.</div>
+</section>
+
+<!-- 3 the right one (light) -->
+<section class="shot light" id="s3">
+  <div class="head" style="top:150px;font-size:118px;line-height:1.06">
+    <span class="line"><span>Right mira</span></span>
+    <span class="line"><span style="color:var(--mintDk)">this time.</span></span>
+  </div>
+  <div class="chat" id="chat3" style="top:520px;height:940px"></div>
+</section>
+
+<!-- 4 fact (dark) -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:440px;font-size:124px;line-height:1.08">
+    <span class="line"><span>Your last hour,</span></span>
+    <span class="line"><span style="color:var(--mint)">one undo away.</span></span>
+  </div>
+  <div class="pills" id="chips4" style="top:840px">
+    <span class="chip">Ban</span><span class="chip">Mass ban</span><span class="chip">Timeout</span>
+    <span class="chip">Jail</span><span class="chip">Lock</span><span class="chip">Lockall</span>
+  </div>
+  <div class="sub" id="sub4" style="top:1200px;color:var(--softDk)">Only your own actions,<br>and only while you still have<br>the permission they took.</div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:400px">
+  <div class="kicker" style="top:720px;color:var(--mintDk)">New in Kaivor</div>
+  <div class="head" style="top:780px;font-size:150px;line-height:1.06">
+    <span class="line"><span>Undo</span></span>
+  </div>
+  <div class="sub" id="tag5" style="top:985px;color:var(--softLt);font-size:44px">Take back your last mod action.</div>
+  <div class="pills" id="pills5" style="top:1095px"><span class="pill" style="background:var(--dk);color:var(--lt)">,undo</span></div>
+  <div class="url" style="top:1250px;color:var(--txt)" id="url5">kaivor.space</div>
+</section>
+
+<svg class="cursor" id="cursor" viewBox="0 0 24 24" style="display:none"><path d="M4 2.5 L4 19.5 L8.6 15.4 L11.6 22 L14.6 20.7 L11.7 14.2 L18 14.2 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>
+
+<script>
+const FPS = 60;
+const BEAT_FRAMES = 32;
+const BEAT = BEAT_FRAMES / FPS;           // 0.5333 s, 112.5 BPM
+const beats = [8, 3, 9, 5, 6, 6];
+const names = ['hook', 'turn', 'undo', 'right-ban', 'fact', 'end'];
+window.VIDEO = { fps: FPS, bpm: 60 / BEAT, shots: beats.map((b, i) => ({ name: names[i], seconds: b * BEAT_FRAMES / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const STAFF = '#E9A23B';
+const U = {
+  teo:   { name: 'teo', bg: '#4F6E8C', i: 'T', color: STAFF },
+  mira:  { name: 'mira', bg: '#8E5C7A', i: 'M' },
+  mirax: { name: 'mira_x', bg: '#6B6F3A', i: 'M' },
+  sol:   { name: 'sol', bg: '#4E7A5A', i: 'S' },
+  kit:   { name: 'kit', bg: '#A0583F', i: 'K' },
+  juno:  { name: 'juno', bg: '#8A6A3E', i: 'J' },
+  bot:   { name: 'Kaivor', bot: true, app: true },
+};
+
+const CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>';
+const WARN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#E5A663"/><g fill="#fff"><rect x="10.7" y="5.6" width="2.6" height="8.4" rx="1.3"/><circle cx="12" cy="17.6" r="1.6"/></g></svg>';
+const mention = (name) => `<span class="mention">@${esc(name)}</span>`;
+const ok = (html) => `<div class="embed"><div class="st">${CHECK}<div>${html}</div></div></div>`;
+
+// ---- Kaivor's words, copied from aurora-bot ----
+const CMD_BAN = ',ban @mira spam';
+const CMD_BAN_HTML = `,ban ${mention('mira')} spam`;
+const R_BAN = ok('Banned <b>mira</b> · case #41');                     // ban.ts
+const CMD_UNDO = ',undo';
+// undo.ts: ctx.confirm(`${UNDO_VERB.ban}? This undoes: ${label} (<t:…:R>).`) -> warnEmbed + Confirm / Cancel
+const R_ASK = (pressed) => `<div class="embed warn"><div class="st">${WARN}<div>Unban? This undoes: Banned mira (<span class="ts">2 minutes ago</span>).</div></div></div>
+  <div class="btns"><span class="btn red" id="confirmBtn"${pressed ? ' style="filter:brightness(0.85)"' : ''}>Confirm</span><span class="btn grey">Cancel</span></div>`;
+const R_CONFIRMED = ok('Confirmed. Working on it.');                    // context.ts confirm()
+const R_UNBAN = ok('Unbanned <b>mira</b> · case #42');                 // undo/index.ts performUndo
+const CMD_BAN2 = ',ban @mira_x spam';
+const CMD_BAN2_HTML = `,ban ${mention('mira_x')} spam`;
+const R_BAN2 = ok('Banned <b>mira_x</b> · case #43');
+const SPAM = `${mention('everyone')} free giveaway in my bio`;
+
+// ---- chat ----
+function msgHTML(m) {
+  const u = U[m.u];
+  let ref = '';
+  if (m.ref) {
+    const r = U[m.ref.u];
+    ref = `<div class="ref"><span class="mini" style="background:${r.bg}">${r.i}</span><span class="rn"${r.color ? ` style="color:${r.color}"` : ''}>${r.name}</span><span class="rt${m.ref.cmd ? ' cmd' : ''}">${m.ref.html}</span></div>`;
+  }
+  let content = '';
+  if (m.html) content += `<div class="text${m.cmd ? ' cmd' : ''}">${m.html}</div>`;
+  else if (m.text) content += `<div class="text">${esc(m.text)}</div>`;
+  if (m.extra) content += m.extra;
+  if (m.cont) return `<div class="msg cont"><div class="row"><div class="av gap"></div><div class="body">${content}</div></div></div>`;
+  const av = u.bot ? `<div class="av" style="padding:0"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.app ? '<span class="app">APP</span>' : '';
+  const who = `<span class="who"${u.color ? ` style="color:${u.color}"` : ''}>${u.name}</span>`;
+  return `<div class="msg">${ref}<div class="row">${av}<div class="body"><div class="meta">${who}${app}<span class="time">${m.time}</span></div>${content}</div></div></div>`;
+}
+function renderChat(el, t, msgs, opts = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const head = `<span class="hash">#</span><span class="name">${opts.channel}</span>${opts.topic ? `<span class="topic">${opts.topic}</span>` : ''}`;
+  const typed = opts.typed || '';
+  const input = opts.noInput ? '' : `<div class="input"><span class="plus">+</span>${typed
+    ? `<span class="typed">${esc(typed)}${opts.caret ? '<span class="caret"></span>' : ''}</span>`
+    : `<span class="ph">Message #${opts.channel}</span>`}</div>`;
+  el.innerHTML = `<div class="top">${head}</div><div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${input}`;
+  if (newest && newest.at >= 0) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.18));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(sec, sel, t, start, gap) {
+  sec.querySelectorAll(sel + ' .line > span').forEach((s, i) => {
+    const a = Array.isArray(start) ? start[i] : start + i * gap;
+    const e = out4(p(t, a, 0.3));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function rise(id, t, a) {
+  const el = document.getElementById(id), q = out4(p(t, a, 0.3));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * 24}px)`;
+}
+
+// ---- cassette: reels spin backwards (counter-clockwise), fast then slowing ----
+function reel(cx, cy, r, ang, tapeR) {
+  const spokes = [0, 60, 120, 180, 240, 300].map((a) => {
+    const rad = (a + ang) * Math.PI / 180;
+    return `<line x1="${cx + Math.cos(rad) * r * 0.32}" y1="${cy + Math.sin(rad) * r * 0.32}" x2="${cx + Math.cos(rad) * r * 0.62}" y2="${cy + Math.sin(rad) * r * 0.62}" stroke="#1E1C24" stroke-width="9" stroke-linecap="round"/>`;
+  }).join('');
+  return `<circle cx="${cx}" cy="${cy}" r="${tapeR}" fill="#4A3A30"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="#ECE3D3"/>${spokes}
+    <circle cx="${cx}" cy="${cy}" r="${r * 0.2}" fill="#1E1C24"/>`;
+}
+function tapeSVG(t) {
+  // angle: rewinding, fast at the start, easing out
+  const ang = -1500 * out4(p(t, 0, B(3)));
+  const move = out4(p(t, 0, B(3)));
+  const rL = 46 + 26 * move, rR = 72 - 26 * move;   // tape moves from the right reel to the left
+  return `<svg width="760" height="480" viewBox="0 0 760 480">
+    <rect x="0" y="0" width="760" height="480" rx="22" fill="#1E1C24"/>
+    <rect x="44" y="40" width="672" height="300" rx="10" fill="#ECE3D3"/>
+    <rect x="44" y="84" width="672" height="18" fill="#73D1A8"/>
+    <text x="76" y="76" font-family="Rg" font-size="34" fill="#24212A">SIDE A · #general</text>
+    <rect x="190" y="150" width="380" height="140" rx="70" fill="#2C2A33"/>
+    ${reel(260, 220, 44, ang, rL)}
+    ${reel(500, 220, 44, ang, rR)}
+    <path d="M206 400 L554 400 L590 470 L170 470 Z" fill="#2C2A33"/>
+    <circle cx="250" cy="438" r="11" fill="#1E1C24"/><circle cx="510" cy="438" r="11" fill="#1E1C24"/>
+  </svg>`;
+}
+function rewindMark(t) {
+  // two triangles pointing left, the second a beat later
+  const a = out4(p(t, B(0.25), 0.2)), b = out4(p(t, B(0.75), 0.2));
+  return `<svg width="240" height="120" viewBox="0 0 240 120" style="position:absolute;left:50%;margin-left:-120px;top:-170px">
+    <path d="M118 10 L118 110 L28 60 Z" fill="#17714F" style="opacity:${a};transform:translateX(${(1 - a) * 30}px)"/>
+    <path d="M218 10 L218 110 L128 60 Z" fill="#17714F" style="opacity:${b};transform:translateX(${(1 - b) * 30}px)"/>
+  </svg>`;
+}
+
+// ---- cursor ----
+const cursor = document.getElementById('cursor');
+function placeCursor(sec, t, from, toEl, a, d, press) {
+  if (!toEl || t < a - 0.15) { cursor.style.display = 'none'; return; }
+  const r = toEl.getBoundingClientRect();
+  const to = [r.left + r.width * 0.42, r.top + r.height * 0.55];
+  const e = inout(p(t, a, d));
+  const x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e;
+  const k = p(t, press, 0.14);
+  const s = t >= press ? 1 - 0.14 * Math.sin(Math.PI * Math.min(1, k)) : 1;
+  const op = out4(p(t, a - 0.15, 0.15));
+  cursor.style.display = 'block';
+  cursor.style.opacity = String(op);
+  cursor.style.transform = `translate(${x - 8}px, ${y - 4}px) scale(${s})`;
+}
+
+// ---- timings (seconds within the shot), on the beat grid; sound.py uses the same beats ----
+const H_L = [0.02, B(0.75)];
+const H_BAN = B(1.5), H_REPLY = B(2.25), H_SPAM = B(4), H_WAIT = B(5.5), H_WRONG = B(6.25);
+const T_L = [B(0.5), B(1.25)];
+const U_TYPE = B(0.25), U_SEND = B(1.25), U_ASK = B(2), U_CUR = B(2.5), U_PRESS = B(3.75), U_DONE = B(5), U_SUB = B(6.5);
+const R_L = [0.02, B(0.5)], R_SEND = B(1.25), R_REPLY = B(2), R_GONE = B(3.25);
+const F_L = [0.02, B(0.5)], F_CHIPS = [1.25, 1.5, 1.75, 2, 2.25, 2.5].map(B), F_SUB = B(3.5);
+window.T = { H_BAN, H_REPLY, H_SPAM, H_WAIT, H_WRONG, U_TYPE, U_SEND, U_ASK, U_CUR, U_PRESS, U_DONE, R_SEND, R_REPLY, R_GONE, F_CHIPS };
+
+const S = [...document.querySelectorAll('.shot')];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  cursor.style.display = 'none';
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, '.head', t, H_L, 0);
+    renderChat(document.getElementById('chat0'), t, [
+      { u: 'juno', text: 'popcorn is in the kitchen if anyone wants', at: -1, time: 'Today at 21:07' },
+      { u: 'sol', text: 'grabbing some', at: -1, time: 'Today at 21:08' },
+      { u: 'kit', text: 'who picked the movie tonight', at: -1, time: 'Today at 21:09' },
+      { u: 'sol', text: 'mira did. it has a dog in it', at: -1, time: 'Today at 21:10' },
+      { u: 'kit', text: 'then i\'m in', at: -1, cont: true },
+      { u: 'sol', text: 'movie at 10?', at: -1, time: 'Today at 21:11' },
+      { u: 'mira', text: 'yes! ok dinner first, brb', at: -1, time: 'Today at 21:12' },
+      { u: 'mirax', html: SPAM, at: -1, time: 'Today at 21:13' },
+      { u: 'mirax', html: SPAM, at: -1, cont: true },
+      { u: 'teo', cmd: true, html: CMD_BAN_HTML, at: H_BAN, time: 'Today at 21:14' },
+      { u: 'bot', ref: { u: 'teo', html: CMD_BAN_HTML, cmd: true }, extra: R_BAN, at: H_REPLY, time: 'Today at 21:14' },
+      { u: 'mirax', html: SPAM, at: H_SPAM, time: 'Today at 21:14' },
+      { u: 'teo', text: 'wait', at: H_WAIT, time: 'Today at 21:15' },
+      { u: 'teo', text: 'that was the wrong mira', at: H_WRONG, cont: true },
+    ], { channel: 'general', topic: 'Night Owls', noInput: true });
+  } else if (shot === 1) {
+    const e = out4(p(t, 0, 0.22));
+    const el = document.getElementById('tape1');
+    el.innerHTML = tapeSVG(t) + rewindMark(t);
+    el.style.opacity = String(e); el.style.transform = `translateY(${(1 - e) * 50}px)`;
+    lines(sec, '.head', t, T_L, 0);
+  } else if (shot === 2) {
+    const pressed = t >= U_PRESS;
+    const msgs = [
+      { u: 'teo', cmd: true, html: CMD_BAN_HTML, at: -1, time: 'Today at 21:14' },
+      { u: 'bot', ref: { u: 'teo', html: CMD_BAN_HTML, cmd: true }, extra: R_BAN, at: -1, time: 'Today at 21:14' },
+      { u: 'mirax', html: SPAM, at: -1, time: 'Today at 21:14' },
+      { u: 'teo', text: 'wait', at: -1, time: 'Today at 21:15' },
+      { u: 'teo', text: 'that was the wrong mira', at: -1, cont: true },
+      { u: 'teo', cmd: true, html: esc(CMD_UNDO), at: U_SEND, time: 'Today at 21:16', cont: true },
+      { u: 'bot', ref: { u: 'teo', html: esc(CMD_UNDO), cmd: true }, extra: pressed ? R_CONFIRMED : R_ASK(false), at: U_ASK, time: 'Today at 21:16' },
+      { u: 'bot', ref: { u: 'teo', html: esc(CMD_UNDO), cmd: true }, extra: R_UNBAN, at: U_DONE, time: 'Today at 21:16' },
+    ];
+    let typed = '', caret = false;
+    if (t >= U_TYPE && t < U_SEND) { typed = CMD_UNDO.slice(0, Math.ceil(CMD_UNDO.length * inout(p(t, U_TYPE, U_SEND - U_TYPE - 0.15)))); caret = true; }
+    renderChat(document.getElementById('chat2'), t, msgs, { channel: 'general', topic: 'Night Owls', typed, caret });
+    // the cursor travels to Confirm and presses it; after the press the button is gone, so aim at where it was
+    if (!pressed) {
+      const btn = document.getElementById('confirmBtn');
+      if (btn) { window.__btn = btn.getBoundingClientRect(); placeCursor(sec, t, [900, 1500], btn, U_CUR, U_PRESS - U_CUR - 0.05, U_PRESS); }
+    } else if (t < U_PRESS + B(1)) {
+      const r = window.__btn || { left: 300, top: 1200, width: 180, height: 66 };
+      const fake = { getBoundingClientRect: () => r };
+      placeCursor(sec, t, [900, 1500], fake, U_CUR, U_PRESS - U_CUR - 0.05, U_PRESS);
+      cursor.style.opacity = String(1 - out4(p(t, U_PRESS + B(0.5), 0.3)));
+    }
+    rise('sub2', t, U_SUB);
+  } else if (shot === 3) {
+    lines(sec, '.head', t, R_L, 0);
+    renderChat(document.getElementById('chat3'), t, [
+      { u: 'mirax', html: SPAM, at: -1, time: 'Today at 21:14' },
+      { u: 'teo', text: 'wait', at: -1, time: 'Today at 21:15' },
+      { u: 'teo', text: 'that was the wrong mira', at: -1, cont: true },
+      { u: 'teo', cmd: true, html: esc(CMD_UNDO), at: -1, cont: true },
+      { u: 'bot', ref: { u: 'teo', html: esc(CMD_UNDO), cmd: true }, extra: R_UNBAN, at: -1, time: 'Today at 21:16' },
+      { u: 'teo', cmd: true, html: CMD_BAN2_HTML, at: R_SEND, time: 'Today at 21:16' },
+      { u: 'bot', ref: { u: 'teo', html: CMD_BAN2_HTML, cmd: true }, extra: R_BAN2, at: R_REPLY, time: 'Today at 21:16' },
+      { u: 'kit', text: 'peace at last', at: R_GONE, time: 'Today at 21:17' },
+    ], { channel: 'general', topic: 'Night Owls', noInput: true });
+  } else if (shot === 4) {
+    lines(sec, '.head', t, F_L, 0);
+    document.querySelectorAll('#chips4 .chip').forEach((c, i) => {
+      const q = out4(p(t, F_CHIPS[i], 0.25));
+      c.style.opacity = String(q); c.style.transform = `translateY(${(1 - q) * 22}px)`;
+    });
+    rise('sub4', t, F_SUB);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.4));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, '.head', t, 0.1, 0.1);
+    rise('tag5', t, B(1));
+    rise('pills5', t, B(2));
+    rise('url5', t, B(3));
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

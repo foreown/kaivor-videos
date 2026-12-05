@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-05
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-04 posts (invite tracking) show PUBLISHED on TikTok and YouTube. The 12-04 video is not in the analytics export yet.
+
+**Best of the videos at least 48 hours old:** booster roles (12-02, "boosted the server twice. same plain name.") is now past 48 hours and the clear top: **615** views, 12 likes. That is 75 % more than the next one, button roles (12-01) with 350 views and 5 likes, so this is not a near-tie. Autoroles (12-03) has **49** views and 1 like after about 45 hours (not yet 48, so not ranked), far below everything else.
+
+**What seems to work:** the two best videos are things a *member* does for themselves (booster roles: she types the command; button roles: she presses the button). The staff chore (autoroles, "4 joined. 4 roles by hand.") looks like the weakest video so far. Every video that did well opens on one concrete, slightly funny moment told in plain words.
+
+**Signal strength: medium.** 615 against a 281–350 band is more than noise. Autoroles being low is one video and still under 48 hours old.
+
+**What today's video does with it:** for the first time since 11-13 there is a new feature to show. `4742929` added twelve features, and none has a video yet. It picks undo, the most showable of them in under 20 seconds. Undo is a staff tool, so instead of a chore the hook is a relatable, funny mistake with a name in it ("Banned the wrong mira."). It then shows one command and one button press, and the right person gets banned at the end. The caption opens on that mistake. Watch whether a staff feature told as a human mistake can match the member features.
+
 ## 2026-12-04
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-03 posts (autoroles) show PUBLISHED on TikTok and YouTube. The export now includes 12-01, 12-02 and 12-03.
