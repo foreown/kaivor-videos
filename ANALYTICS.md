@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-06
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-05 posts (undo) show PUBLISHED on TikTok and YouTube, with no errors.
+
+**Best of the videos at least 48 hours old:** booster roles (12-02, "boosted the server twice. same plain name.") is still the top: **629** views, 12 likes. Button roles (12-01) 350 views, 5 likes; autoroles (12-03) has caught up to 276 views, 4 likes. Just under 48 hours: invite tracking (12-04, "teo said he invited 14 people") has **571** views, 2 likes, and undo (12-05, "banned the wrong mira") already **545** views, 2 likes, 1 comment after under a day.
+
+**What seems to work:** a hook that is one concrete, slightly funny human moment with a name or a number in it ("banned the wrong mira", "teo said he invited 14") now does well whether the feature is for staff or members; the plain staff chore (autoroles) is still the weakest. Likes stay highest on the feature a member uses for themselves (booster roles).
+
+**Signal strength: medium.** Three videos in the 545–629 band against a 276–350 band before them is more than noise; undo's early number suggests the "human mistake" framing works for staff tools too, but it is under a day old.
+
+**What today's video does with it:** nothing showable has shipped since `4742929`, so it takes another of its twelve features with no video yet: findtime, which any member can start and answer. The hook is a relatable group-chat moment with a number in it ("Saturday at 8?" / "Whose 8?", four friends in four time zones), one command, one person answering in their own time zone, and the poll landing on her 8 PM with all 4 free. The caption opens on that moment.
+
 ## 2026-12-05
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-04 posts (invite tracking) show PUBLISHED on TikTok and YouTube. The 12-04 video is not in the analytics export yet.
