@@ -1,0 +1,441 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: the impersonation guard, `impersonation` (aurora-bot commit 4742929 "Add the twelve new staff,
+  community and Q&A features").
+  Look: "spot the difference" — newsprint #ECE6D6 / prune #2A1E26 by shot, red-pen accent #D8342E (#F2655A on dark),
+  one full-red turn shot, hand-drawn red-pen loops that circle the differences like a puzzle page, two look-alike
+  profile cards side by side. Zilla Slab for headlines, Caveat for the pen notes only, Encode Sans for the chat UI,
+  M PLUS 1 Code only for commands.
+
+  Facts checked in aurora-bot:
+    src/commands/staff/impersonation.ts
+      - `impersonation channel #mod-alerts` -> ctx.success("Reports go to #mod-alerts.")
+      - `impersonation action timeout` -> ctx.success("On a match, Kaivor will now time them out for a day and report it.")
+      - `impersonation on` -> ctx.success("The guard is on. New members, and members who change their name or picture,
+        are checked against your staff.") (avatars default on; the "Set where reports go…" sentence is left out
+        because the report channel is already set)
+    src/services/impersonation/index.ts
+      - protects the owner, every member of a role with staff permissions, and watched people/roles
+      - checked on join (events/listeners/guildMemberAdd.ts) and when name or picture changes (guildMemberUpdate.ts)
+      - alert embed: colour COLORS.warn #E5A663, title "Possible impersonation", description
+        "@member (`id`) “name” looks like @copied, with the same picture." (name and picture match),
+        fields "Matched on" (inline) = "name and picture", "Account created" (inline) = <t:R>,
+        "What Kaivor did" = "Timed out for a day." (TIMEOUT = 24 h), thumbnail = the member's avatar
+      - "Free for every server." (also services/premium/features.ts: the impersonation guard is free)
+    src/services/impersonation/match.ts
+      - nameKey maps look-alike letters from other scripts (Cyrillic і -> i), so "mіra" collides with "mira"
+    src/framework/embeds.ts + services/emoji/index.ts: successEmbed #5BC98C with the green check badge.
+  The fake's ID 1579568477503883957 is a made-up snowflake for an account created 18:41 UTC on 7 Dec 2026,
+  three minutes before the alert, so "Account created: 3 minutes ago" is consistent.
+-->
+<style>
+@font-face { font-family: 'Zil'; font-weight: 600; src: url('../../node_modules/@fontsource/zilla-slab/files/zilla-slab-latin-600-normal.woff2'); }
+@font-face { font-family: 'Zil'; font-weight: 700; src: url('../../node_modules/@fontsource/zilla-slab/files/zilla-slab-latin-700-normal.woff2'); }
+@font-face { font-family: 'Cav'; font-weight: 700; src: url('../../node_modules/@fontsource/caveat/files/caveat-latin-700-normal.woff2'); }
+@font-face { font-family: 'Enc'; font-weight: 400; src: url('../../node_modules/@fontsource/encode-sans/files/encode-sans-latin-400-normal.woff2'); }
+@font-face { font-family: 'Enc'; font-weight: 500; src: url('../../node_modules/@fontsource/encode-sans/files/encode-sans-latin-500-normal.woff2'); }
+@font-face { font-family: 'Enc'; font-weight: 600; src: url('../../node_modules/@fontsource/encode-sans/files/encode-sans-latin-600-normal.woff2'); }
+@font-face { font-family: 'Enc'; font-weight: 700; src: url('../../node_modules/@fontsource/encode-sans/files/encode-sans-latin-700-normal.woff2'); }
+@font-face { font-family: 'Enc'; font-weight: 800; src: url('../../node_modules/@fontsource/encode-sans/files/encode-sans-latin-800-normal.woff2'); }
+@font-face { font-family: 'MPC'; font-weight: 500; src: url('../../node_modules/@fontsource/m-plus-1-code/files/m-plus-1-code-latin-500-normal.woff2'); }
+
+:root { --prune: #2A1E26; --news: #ECE6D6; --red: #D8342E; --redl: #F2655A; --ink: #22191F; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--prune); }
+.shot { position: absolute; inset: 0; display: none; }
+.dark { background: var(--prune); color: var(--news); }
+.light { background: var(--news); color: var(--ink); }
+.redbg { background: var(--red); color: var(--news); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Zil'; font-weight: 700; letter-spacing: -0.01em; }
+.line { display: block; overflow: hidden; padding: 0 0 0.08em; }
+.line > span { display: inline-block; will-change: transform; position: relative; }
+.kicker { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Enc'; font-weight: 700; font-size: 32px; letter-spacing: 0.16em; text-transform: uppercase; }
+.note { position: absolute; font-family: 'Cav'; font-weight: 700; color: var(--red); white-space: nowrap; }
+svg.pen { position: absolute; overflow: visible; pointer-events: none; z-index: 5; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 16px; overflow: hidden;
+        font-family: 'Enc'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 96px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 34px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 48px; color: #80848E; font-weight: 500; }
+.chat .top .name { font-size: 35px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 27px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; }
+.chat .top .tav { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; flex: none; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.dmstart { padding: 0 34px 30px; }
+.dmstart .big { width: 170px; height: 170px; border-radius: 50%; overflow: hidden; }
+.dmstart .big svg { width: 100%; height: 100%; display: block; }
+.dmstart .n1 { font-size: 56px; font-weight: 800; color: #F2F3F5; margin-top: 18px; }
+.dmstart .n2 { font-size: 34px; font-weight: 600; color: #DBDEE1; }
+.dmstart .n3 { font-size: 30px; color: #B5BAC1; margin-top: 14px; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 18px; }
+.msg { display: flex; gap: 26px; padding: 14px 34px; }
+.av { width: 84px; height: 84px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 36px; color: #fff; overflow: hidden; }
+.av img, .av svg { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: baseline; gap: 14px; }
+.who { font-size: 33px; font-weight: 700; }
+.app { font-size: 20px; font-weight: 800; color: #fff; background: #5865F2; border-radius: 5px; padding: 4px 9px 2px; transform: translateY(-4px); }
+.time { font-size: 23px; color: #949BA4; }
+.text { font-size: 33px; line-height: 1.38; color: #DBDEE1; margin-top: 2px; }
+.code { font-family: 'MPC'; font-size: 30px; }
+.mention { background: rgba(88, 101, 242, .3); color: #C9CDFB; border-radius: 5px; padding: 0 4px; font-weight: 500; white-space: nowrap; }
+.inl { font-family: 'MPC'; font-size: 0.86em; background: #1E1F22; border-radius: 5px; padding: 1px 6px; }
+.embed { margin-top: 10px; background: #2B2D31; border-radius: 6px; border-left: 7px solid #5BC98C; padding: 20px 26px; font-size: 31px; line-height: 1.42; max-width: 800px; position: relative; }
+.embed.st { display: flex; gap: 14px; align-items: flex-start; }
+.embed.st svg { width: 36px; height: 36px; flex: none; margin-top: 4px; }
+.embed .et { font-size: 33px; font-weight: 800; color: #F2F3F5; margin-bottom: 8px; }
+.embed .fields { display: flex; flex-wrap: wrap; gap: 0 60px; }
+.embed .fd { margin-top: 16px; position: relative; }
+.embed .fd.full { flex-basis: 100%; }
+.embed .fn { font-weight: 800; color: #F2F3F5; font-size: 28px; }
+.embed .fv { margin-top: 2px; display: inline-block; position: relative; }
+.embed .thumb { position: absolute; right: 24px; top: 22px; width: 132px; height: 132px; border-radius: 8px; overflow: hidden; }
+.embed .thumb svg { width: 100%; height: 100%; display: block; }
+.chat.big .embed { font-size: 35px; }
+.chat.big .embed .et { font-size: 38px; }
+.chat.big .embed .fn { font-size: 32px; }
+.chat.big .embed .thumb { width: 150px; height: 150px; }
+.input { flex: none; margin: 0 26px 26px; height: 92px; background: #383A40; border-radius: 14px; display: flex; align-items: center; gap: 22px; padding: 0 26px; position: relative; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; padding-top: 2px; }
+.ph { font-size: 31px; color: #6D6F78; white-space: nowrap; overflow: hidden; }
+.typed { font-family: 'MPC'; font-size: 30px; color: #DBDEE1; white-space: nowrap; overflow: hidden; }
+.caret { display: inline-block; width: 3px; height: 34px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+.typing { position: absolute; left: 30px; bottom: -4px; font-size: 22px; color: #B5BAC1; }
+
+/* profile cards (spot the difference) */
+.pair { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 30px; }
+.card { width: 480px; background: #232428; border-radius: 18px; overflow: hidden; font-family: 'Enc'; color: #DBDEE1; position: relative; }
+.card .ban { height: 150px; background: #8C4A6B; }
+.card .pav { position: absolute; left: 34px; top: 60px; width: 180px; height: 180px; border-radius: 50%; border: 10px solid #232428; overflow: hidden; background: #232428; }
+.card .pav svg { width: 100%; height: 100%; display: block; }
+.card .cb { padding: 110px 38px 44px; }
+.card .dn { font-size: 60px; font-weight: 800; }
+.card .un { font-size: 34px; color: #B5BAC1; margin-top: 2px; display: inline-block; position: relative; }
+.card .sep { height: 2px; background: #3F4147; margin: 30px 0 10px; }
+.card .lab { font-size: 25px; font-weight: 800; letter-spacing: 0.06em; color: #B5BAC1; text-transform: uppercase; margin-top: 46px; }
+.card .val { font-size: 34px; margin-top: 8px; display: inline-block; position: relative; }
+.card .pill { display: inline-flex; align-items: center; gap: 10px; background: #2E3035; border-radius: 6px; padding: 6px 16px 4px; font-size: 32px; font-weight: 600; }
+.card .dot { width: 16px; height: 16px; border-radius: 50%; }
+.card .none { color: #949BA4; font-size: 33px; font-style: italic; }
+
+/* fact */
+.words { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 100px; font-family: 'Zil'; font-weight: 700; font-size: 186px; line-height: 1; }
+.words > div { position: relative; text-align: center; }
+.words .cap { font-family: 'Enc'; font-weight: 600; font-size: 30px; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 18px; opacity: .75; }
+.facts { position: absolute; left: 140px; right: 140px; font-family: 'Enc'; }
+.facts div { font-size: 40px; font-weight: 600; padding: 22px 0; border-top: 3px solid rgba(236, 230, 214, .28); text-align: center; }
+.facts div:last-child { border-bottom: 3px solid rgba(236, 230, 214, .28); }
+
+/* end card */
+.logo { position: absolute; left: 50%; width: 260px; height: 260px; margin-left: -130px; }
+.cmd { position: absolute; left: 0; right: 0; text-align: center; font-family: 'MPC'; font-weight: 500; font-size: 42px; }
+.cmd span { background: var(--ink); color: var(--news); padding: 16px 30px 14px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Zil'; font-weight: 700; font-size: 54px; }
+.small { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Enc'; font-weight: 500; font-size: 30px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark): a DM from "mira" -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:140px;font-size:100px;line-height:1.05">
+    <span class="line"><span>teo gets a DM</span></span>
+    <span class="line"><span style="color:var(--redl)">from a mod.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:430px;height:1330px"></div>
+</section>
+
+<!-- 1 spot the difference (light) -->
+<section class="shot light" id="s1">
+  <div class="head" style="top:150px;font-size:104px;line-height:1.05">
+    <span class="line"><span>Two miras.</span></span>
+    <span class="line"><span style="color:var(--red)">Only one is a mod.</span></span>
+  </div>
+  <div class="pair" id="pair1" style="top:470px"></div>
+  <div class="note" id="note1" style="left:0;right:0;text-align:center;top:1360px;font-size:84px">spot 3 differences</div>
+</section>
+
+<!-- 2 turn (red) -->
+<section class="shot redbg" id="s2">
+  <div class="head" style="top:700px;font-size:128px;line-height:1.04">
+    <span class="line"><span>Kaivor</span></span>
+    <span class="line"><span id="fake2">spots the fake.</span></span>
+  </div>
+</section>
+
+<!-- 3 action (dark) -->
+<section class="shot dark" id="s3">
+  <div class="head" style="top:150px;font-size:100px;line-height:1.05">
+    <span class="line"><span>Staff turn it on.</span></span>
+    <span class="line"><span style="color:var(--redl)">Once.</span></span>
+  </div>
+  <div class="chat" id="chat3" style="top:450px;height:1310px"></div>
+</section>
+
+<!-- 4 result (light) -->
+<section class="shot light" id="s4">
+  <div class="kicker" style="top:300px;color:var(--red)">The next fake mira joins</div>
+  <div class="head" style="top:356px;font-size:88px;line-height:1.05">
+    <span class="line"><span>Caught the moment</span></span>
+    <span class="line"><span>it joins.</span></span>
+  </div>
+  <div class="chat big" id="chat4" style="top:640px;height:960px"></div>
+</section>
+
+<!-- 5 fact (dark) -->
+<section class="shot dark" id="s5">
+  <div class="head" style="top:230px;font-size:92px;line-height:1.05">
+    <span class="line"><span>Look-alike letters</span></span>
+    <span class="line"><span style="color:var(--redl)">don’t fool it.</span></span>
+  </div>
+  <div class="words" id="words5" style="top:640px">
+    <div><div>mira</div><div class="cap">the mod</div></div>
+    <div id="fakeword"><div>mira</div><div class="cap">the fake</div></div>
+  </div>
+  <div class="note" id="note5" style="left:560px;top:540px;font-size:60px;color:var(--redl)">that i is Cyrillic</div>
+  <div class="facts" id="facts5" style="top:1130px">
+    <div>Same name or same picture</div>
+    <div>Checked on join and on every change</div>
+  </div>
+</section>
+
+<!-- 6 end card (light) -->
+<section class="shot light" id="s6">
+  <img class="logo" id="logo6" src="../../assets/kaivor-logo.png" style="top:390px">
+  <div class="kicker" style="top:720px;color:var(--red)">New in Kaivor</div>
+  <div class="head" style="top:780px;font-size:112px;line-height:1.02">
+    <span class="line"><span>Impersonation</span></span>
+    <span class="line"><span>guard</span></span>
+  </div>
+  <div class="cmd" style="top:1080px" id="cmd6"><span>,impersonation on</span></div>
+  <div class="url" style="top:1210px;color:var(--ink)" id="url6">kaivor.space</div>
+  <div class="small" style="top:1300px" id="free6">Free for every server.</div>
+</section>
+
+<script>
+const FPS = 60;
+// 156.52 BPM: one beat = 23 frames. Shots in beats: 6, 5, 3, 11, 10, 7, 8 (50 beats, 19.17 s).
+const BEAT = 23 / FPS;
+window.VIDEO = { fps: FPS, shots: [
+  { name: 'hook', seconds: 6 * BEAT }, { name: 'spot', seconds: 5 * BEAT }, { name: 'turn', seconds: 3 * BEAT },
+  { name: 'action', seconds: 11 * BEAT }, { name: 'result', seconds: 10 * BEAT }, { name: 'fact', seconds: 7 * BEAT },
+  { name: 'end', seconds: 8 * BEAT },
+]};
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+
+// the same profile picture for mira and the fake: a moon over hills
+const PIC = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#3B5C7A"/>
+  <circle cx="64" cy="34" r="17" fill="#F4D9A0"/><circle cx="71" cy="29" r="15" fill="#3B5C7A"/>
+  <path d="M0 74 Q 26 52 50 70 T 100 64 V100 H0Z" fill="#E7A2B8"/><path d="M0 86 Q 30 70 60 84 T 100 82 V100 H0Z" fill="#B65F84"/>
+  <circle cx="24" cy="22" r="2.4" fill="#F4D9A0"/><circle cx="38" cy="40" r="1.8" fill="#F4D9A0"/></svg>`;
+const CHECK = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>`;
+
+const U = {
+  mira: { name: 'mira', color: '#E87FB0', pic: true },   // the real mod (Mods role colour)
+  fake: { name: 'mira', color: '#F2F3F5', pic: true },   // "mіra", Cyrillic і, no role
+  teo:  { name: 'teo',  color: '#8FD3B3', bg: '#2E7D5E', i: 'T' },
+  sol:  { name: 'sol',  color: '#F5C77A', bg: '#A86F1E', i: 'S' },
+  bot:  { name: 'Kaivor', color: '#F2F3F5', bot: true },
+};
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// **bold**, {@name} mention, `code`, {#channel}
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{@(\w+)\}/g, '<span class="mention">@$1</span>')
+  .replace(/\{#([\w-]+)\}/g, '<span class="mention">#$1</span>').replace(/`(.+?)`/g, '<span class="inl">$1</span>');
+
+// a hand-drawn red-pen loop around a box; k = 0..1 how much is drawn
+function penLoop(el, box, k, color, pad = 18, seed = 1) {
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2, rx = box.w / 2 + pad, ry = box.h / 2 + pad * 0.8;
+  const pts = [];
+  const a0 = -2.6 + seed * 0.3, sweep = Math.PI * 2 * 1.12;
+  for (let i = 0; i <= 80; i++) {
+    const a = a0 + sweep * i / 80;
+    const wob = 1 + 0.035 * Math.sin(3 * a + seed) + 0.05 * (i / 80);
+    pts.push(`${(cx + Math.cos(a) * rx * wob).toFixed(1)},${(cy + Math.sin(a) * ry * wob).toFixed(1)}`);
+  }
+  el.setAttribute('style', 'left:0;top:0;width:1080px;height:1920px');
+  el.setAttribute('viewBox', '0 0 1080 1920');
+  el.innerHTML = `<polyline points="${pts.join(' ')}" pathLength="1" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"
+    stroke-dasharray="1 1" stroke-dashoffset="${1 - k}" opacity="${k > 0 ? 0.92 : 0}"/>`;
+}
+function boxOf(node, root) {
+  const a = node.getBoundingClientRect(), r = root.getBoundingClientRect();
+  return { x: a.left - r.left, y: a.top - r.top, w: a.width, h: a.height };
+}
+function ensurePens(sec, n) {
+  while (sec.querySelectorAll('svg.pen').length < n) sec.insertAdjacentHTML('beforeend', '<svg class="pen"></svg>');
+  return [...sec.querySelectorAll('svg.pen')];
+}
+
+function msgHTML(m, i, arr) {
+  const u = U[m.u];
+  const grouped = i > 0 && arr[i - 1].u === m.u && !m.ok && !m.alert && !arr[i - 1].ok && !arr[i - 1].alert;
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>`
+           : u.pic ? `<div class="av">${PIC}</div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.bot ? '<span class="app">APP</span>' : '';
+  let content;
+  if (m.ok) content = `<div class="embed st">${CHECK}<div>${md(m.ok)}</div></div>`;
+  else if (m.alert) content = alertHTML();
+  else content = `<div class="text${m.cmd ? ' code' : ''}">${md(m.text)}</div>`;
+  if (grouped) return `<div class="msg" style="padding-top:0"><div class="av" style="height:0"></div><div class="body">${content}</div></div>`;
+  return `<div class="msg">${av}<div class="body"><div class="meta"><span class="who" style="color:${u.color}">${u.name}</span>${app}<span class="time">${m.time || 'Today at 7:44 PM'}</span></div>${content}</div></div>`;
+}
+
+function alertHTML() {
+  return `<div class="embed" style="border-left-color:#E5A663;width:830px;padding-right:196px">
+    <div class="thumb">${PIC}</div>
+    <div class="et">Possible impersonation</div>
+    <div>${md('{@mira} (`1579568477503883957`) “mira” looks like {@mira}, with the same picture.')}</div>
+    <div class="fields">
+      <div class="fd"><div class="fn">Matched on</div><div class="fv" id="f-how">name and picture</div></div>
+      <div class="fd"><div class="fn">Account created</div><div class="fv">3 minutes ago</div></div>
+      <div class="fd full"><div class="fn">What Kaivor did</div><div class="fv" id="f-did">Timed out for a day.</div></div>
+    </div>
+  </div>`;
+}
+
+function renderChat(el, t, msgs, input, opt = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const ch = opt.channel || 'mod-chat';
+  const top = opt.dm
+    ? `<div class="top"><span class="hash" style="font-size:40px">@</span><span class="tav">${PIC}</span><span class="name">mira</span></div>`
+    : `<div class="top"><span class="hash">#</span><span class="name">${ch}</span><span class="topic">${opt.topic || ''}</span></div>`;
+  const ph = opt.dm ? 'Message @mira' : `Message #${ch}`;
+  el.innerHTML = `${top}
+    <div class="list"><div class="stack">${opt.dm ? `<div class="dmstart"><div class="big">${PIC}</div><div class="n1">mira</div><div class="n2">mira.k_</div><div class="n3">This is the beginning of your direct message history with <b style="color:#DBDEE1">mira</b>.</div></div>` : ''}${shown.map(msgHTML).join('')}</div></div>
+    <div class="input"><span class="plus">+</span>${input && input.text !== undefined
+      ? `<span class="typed">${esc(input.text)}${input.caret ? '<span class="caret"></span>' : ''}</span>`
+      : `<span class="ph">${ph}</span>`}
+      ${input && input.typing ? '<span class="typing"><b>Kaivor</b> is typing…</span>' : ''}</div>`;
+  if (newest && newest.at > -0.5) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(sec, t, start, gap) {
+  sec.querySelectorAll('.head .line > span').forEach((s, i) => {
+    const e = out4(p(t, start + i * gap, 0.4));
+    s.style.transform = `translateY(${(1 - e) * 110}%)`;
+  });
+}
+function fade(el, t, a, d = 0.3, dy = 22) {
+  const q = out4(p(t, a, d));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * dy}px)`;
+}
+
+// ---- content ----
+const DM = [
+  { u: 'fake', text: 'hi, it’s mira from the mod team', at: 0.12, time: 'Today at 7:39 PM' },
+  { u: 'fake', text: 'your account got flagged for spam', at: 0.5, time: 'Today at 7:39 PM' },
+  { u: 'fake', text: 'send me the code you just got and i’ll clear it', at: 0.9, time: 'Today at 7:39 PM' },
+  { u: 'teo', text: 'oh ok, one sec', at: 1.5, time: 'Today at 7:40 PM' },
+];
+
+function cardHTML(real) {
+  return `<div class="card">
+    <div class="ban"></div><div class="pav">${PIC}</div>
+    <div class="cb">
+      <div class="dn" style="color:${real ? '#E87FB0' : '#F2F3F5'}">mira</div>
+      <div class="un" ${real ? '' : 'id="d-un"'}>${real ? 'mira.k' : 'mira.k_'}</div>
+      <div class="sep"></div>
+      <div class="lab">Member since</div>
+      <div class="val" ${real ? '' : 'id="d-since"'}>${real ? 'Mar 3, 2024' : 'Dec 7, 2026'}</div>
+      <div class="lab">Roles</div>
+      <div class="val" ${real ? '' : 'id="d-roles"'}>${real ? '<span class="pill"><span class="dot" style="background:#E87FB0"></span>Mods</span>' : '<span class="none">No roles</span>'}</div>
+    </div></div>`;
+}
+
+const CMD = ',impersonation on';
+const A = { c1: 0.15, r1: 0.5, ty0: 0.85, ty1: 1.75, send: 1.9, reply: 2.35 };
+const ACTION_BASE = [
+  { u: 'sol', text: ',impersonation channel #mod-alerts', at: -1, cmd: true, time: 'Today at 7:42 PM' },
+  { u: 'bot', ok: 'Reports go to {#mod-alerts}.', at: -1, time: 'Today at 7:42 PM' },
+];
+const ACTION = [
+  ...ACTION_BASE,
+  { u: 'sol', text: ',impersonation action timeout', at: A.c1, cmd: true, time: 'Today at 7:43 PM' },
+  { u: 'bot', ok: 'On a match, Kaivor will now time them out for a day and report it.', at: A.r1, time: 'Today at 7:43 PM' },
+  { u: 'sol', text: CMD, at: A.send, cmd: true, time: 'Today at 7:43 PM' },
+  { u: 'bot', ok: 'The guard is on. New members, and members who change their name or picture, are checked against your staff.', at: A.reply, time: 'Today at 7:43 PM' },
+];
+
+const S = [...document.querySelectorAll('.shot')];
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, t, 0.0, 0.12);
+    renderChat(document.getElementById('chat0'), t, DM, undefined, { dm: true });
+  } else if (shot === 1) {
+    lines(sec, t, 0.0, 0.12);
+    const pair = document.getElementById('pair1');
+    pair.innerHTML = cardHTML(true) + cardHTML(false);
+    [...pair.children].forEach((c) => fade(c, t, 0.0, 0.25, 40));
+    const pens = ensurePens(sec, 3);
+    ['d-un', 'd-since', 'd-roles'].forEach((id, i) => {
+      const k = out4(p(t, 0.62 + i * 0.26, 0.24));
+      penLoop(pens[i], boxOf(document.getElementById(id), sec), k, '#D8342E', 13, i + 1);
+    });
+    fade(document.getElementById('note1'), t, 1.4, 0.25, 14);
+  } else if (shot === 2) {
+    lines(sec, t, 0.0, 0.1);
+    const pens = ensurePens(sec, 1);
+    penLoop(pens[0], boxOf(document.getElementById('fake2'), sec), out4(p(t, 0.42, 0.4)), '#ECE6D6', 24, 2);
+  } else if (shot === 3) {
+    lines(sec, t, 0.0, 0.12);
+    const n = Math.round(CMD.length * p(t, A.ty0, A.ty1 - A.ty0));
+    let input;
+    if (t >= A.ty0 && t < A.send) input = { text: CMD.slice(0, n), caret: Math.floor(t * 4) % 2 === 0 || n < CMD.length };
+    else if (t >= A.send && t < A.reply) input = { typing: true };
+    else if (t >= A.c1 - 0.05 && t < A.r1) input = { typing: t >= A.c1 };
+    renderChat(document.getElementById('chat3'), t, ACTION, input, { topic: 'staff only' });
+  } else if (shot === 4) {
+    fade(sec.querySelector('.kicker'), t, 0, 0.3, 12);
+    lines(sec, t, 0.05, 0.12);
+    const chat = document.getElementById('chat4');
+    renderChat(chat, t, [{ u: 'bot', alert: true, at: 0.4 }], undefined, { channel: 'mod-alerts', topic: 'reports from Kaivor' });
+    const pens = ensurePens(sec, 2);
+    const how = document.getElementById('f-how'), did = document.getElementById('f-did');
+    penLoop(pens[0], how ? boxOf(how, sec) : { x: 0, y: 0, w: 0, h: 0 }, how ? out4(p(t, 1.3, 0.3)) : 0, '#D8342E', 14, 1);
+    penLoop(pens[1], did ? boxOf(did, sec) : { x: 0, y: 0, w: 0, h: 0 }, did ? out4(p(t, 1.85, 0.3)) : 0, '#D8342E', 14, 3);
+  } else if (shot === 5) {
+    lines(sec, t, 0.0, 0.12);
+    const words = document.getElementById('words5');
+    fade(words, t, 0.2, 0.3, 30);
+    const pens = ensurePens(sec, 1);
+    // circle the i of the fake word (2nd letter)
+    const w = document.getElementById('fakeword').firstElementChild;
+    const r = sec.getBoundingClientRect(), a = w.getBoundingClientRect();
+    const box = { x: a.left - r.left + a.width * 0.21, y: a.top - r.top + a.height * 0.06, w: a.width * 0.17, h: a.height * 0.74 };
+    penLoop(pens[0], box, out4(p(t, 0.75, 0.3)), '#F2655A', 18, 2);
+    fade(document.getElementById('note5'), t, 0.95, 0.25, 12);
+    [...document.getElementById('facts5').children].forEach((d, i) => fade(d, t, 1.25 + i * 0.22, 0.3, 24));
+  } else if (shot === 6) {
+    const e = out4(p(t, 0, 0.45));
+    const logo = document.getElementById('logo6');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, t, 0.12, 0.1);
+    fade(sec.querySelector('.kicker'), t, 0.08, 0.35, 16);
+    fade(document.getElementById('cmd6'), t, 0.5, 0.35);
+    fade(document.getElementById('url6'), t, 0.7, 0.35);
+    fade(document.getElementById('free6'), t, 0.85, 0.35);
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

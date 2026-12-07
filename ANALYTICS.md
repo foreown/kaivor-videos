@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-07
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-06 posts (findtime) show PUBLISHED on TikTok and YouTube, with no errors. The 12-06 video is not in the analytics export yet.
+
+**Best of the videos at least 48 hours old:** booster roles (12-02, "boosted the server twice. same plain name.") stays on top: **629** views, 12 likes. Invite tracking (12-04, "teo said he invited 14 people") is now past 48 hours with **571** views, 2 likes: within 20 % on views, so booster roles keeps the spot on interactions (12 vs 2). Button roles (12-01) 350, autoroles (12-03) 276. Just under 48 hours: undo (12-05, "banned the wrong mira") **545** views, 2 likes, 1 comment.
+
+**What seems to work:** unchanged and steadier: a hook that is one concrete, slightly funny or uneasy human moment with a name in it (the wrong mira, teo's 14 invites, a booster's plain name) holds the 545–629 band whether the feature is for staff or members. The plain staff chore (autoroles) is still the weakest.
+
+**Signal strength: medium.** Three videos in 545–629 against 276–350 is more than noise; the gaps inside the top band are not.
+
+**What today's video does with it:** nothing showable has shipped since `4742929` (the newer commits are dependency bumps, CI fixes and a dashboard sign-out), so it takes another of its twelve features with no video yet: the impersonation guard. It is a staff tool, so it is told as a moment every member knows: "teo gets a DM from a mod" who isn't the mod, then two look-alike "mira" profiles side by side as a spot-the-difference. The caption opens on that moment.
+
 ## 2026-12-06
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-05 posts (undo) show PUBLISHED on TikTok and YouTube, with no errors.
