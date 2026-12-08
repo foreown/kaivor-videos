@@ -1,0 +1,412 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: quests, `quest add` / `quest progress` / `quest claim` (aurora-bot commit 4742929 "Add the twelve new
+  staff, community and Q&A features").
+  Look: "trail map" — loden #1D2422 / map paper #F1EBDB by shot, blaze-orange accent #FF6B2C (#C4470F on light) with
+  one full-orange fact shot, thin topographic contour lines, a dashed trail that climbs to a flag while a big trail-sign
+  counter runs 0/50 -> 50/50. Staatliches for headlines and the counter, Host Grotesk for the chat UI, Cascadia Code
+  only for commands.
+
+  Facts checked in aurora-bot:
+    src/commands/economy/quests.ts
+      - `quest add <messages|voice|channels> <goal> <coins> <daily|weekly> <name>`, example used word for word:
+        `quest add messages 50 200 daily Chatterbox` (needs Manage Server)
+      - reply: ctx.success("Quest **Chatterbox** saved: send 50 messages each day for **200** coins. Members see it with
+        `quest progress` and collect with `quest claim`.")
+      - `quest progress`: embed colour COLORS.default (the server's embed colour, default #658a95), title
+        "mira: quests", line "**Chatterbox** · 🎁 ready to claim · 200 coins · resets <t:R>", footer
+        "Messages count at most one every 15 seconds. Voice counts minutes spent with someone else, not deafened."
+      - `quest claim`: ctx.success("You collected **200** coins for **Chatterbox**. You now have **1,450**.")
+        (she had 1,250 before; grant() returns the new balance)
+    src/services/quests/index.ts
+      - KIND_WORDS / describeQuest: "send 50 messages each day"; kinds are messages, voice minutes, channels;
+        periods daily or weekly; days are UTC, so at 8:04 PM UTC "resets in 4 hours"
+      - MESSAGE_EVERY_MS = 15 000: one message in 15 seconds counts, "so a quest cannot be farmed by spamming"
+    src/services/economy/index.ts: currency defaults to "coins"; quests need the economy on
+    src/commands/economy/economy.ts: `economy config on` -> ctx.success("The economy is **on**.")
+    src/services/premium/features.ts: quests: free 3, premium 15
+    src/framework/embeds.ts: successEmbed #5BC98C with the green check badge.
+-->
+<style>
+@font-face { font-family: 'Sta'; font-weight: 400; src: url('../../node_modules/@fontsource/staatliches/files/staatliches-latin-400-normal.woff2'); }
+@font-face { font-family: 'HG'; font-weight: 400; src: url('../../node_modules/@fontsource/host-grotesk/files/host-grotesk-latin-400-normal.woff2'); }
+@font-face { font-family: 'HG'; font-weight: 500; src: url('../../node_modules/@fontsource/host-grotesk/files/host-grotesk-latin-500-normal.woff2'); }
+@font-face { font-family: 'HG'; font-weight: 600; src: url('../../node_modules/@fontsource/host-grotesk/files/host-grotesk-latin-600-normal.woff2'); }
+@font-face { font-family: 'HG'; font-weight: 700; src: url('../../node_modules/@fontsource/host-grotesk/files/host-grotesk-latin-700-normal.woff2'); }
+@font-face { font-family: 'HG'; font-weight: 800; src: url('../../node_modules/@fontsource/host-grotesk/files/host-grotesk-latin-800-normal.woff2'); }
+@font-face { font-family: 'CC'; font-weight: 400; src: url('../../node_modules/@fontsource/cascadia-code/files/cascadia-code-latin-400-normal.woff2'); }
+@font-face { font-family: 'CC'; font-weight: 600; src: url('../../node_modules/@fontsource/cascadia-code/files/cascadia-code-latin-600-normal.woff2'); }
+
+:root { --loden: #1D2422; --paper: #F1EBDB; --blaze: #FF6B2C; --blazed: #C4470F; --ink: #1F2422; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--loden); }
+.shot { position: absolute; inset: 0; display: none; overflow: hidden; }
+.dark { background: var(--loden); color: var(--paper); }
+.light { background: var(--paper); color: var(--ink); }
+.orange { background: var(--blaze); color: var(--ink); }
+svg.topo { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Sta'; font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
+.line { display: block; overflow: hidden; padding: 0.02em 0 0.04em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { position: absolute; left: 0; right: 0; text-align: center; font-family: 'HG'; font-weight: 800; font-size: 32px; letter-spacing: 0.18em; text-transform: uppercase; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 14px; overflow: hidden;
+        font-family: 'HG', 'Noto Color Emoji'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 96px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 34px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 48px; color: #80848E; font-weight: 500; }
+.chat .top .name { font-size: 35px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 27px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 18px; }
+.msg { display: flex; gap: 26px; padding: 14px 34px; }
+.av { width: 84px; height: 84px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 38px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: baseline; gap: 14px; }
+.who { font-size: 35px; font-weight: 700; }
+.app { font-size: 20px; font-weight: 800; color: #fff; background: #5865F2; border-radius: 5px; padding: 4px 9px 2px; transform: translateY(-4px); }
+.time { font-size: 23px; color: #949BA4; }
+.text { font-size: 35px; line-height: 1.38; color: #DBDEE1; margin-top: 2px; }
+.code { font-family: 'CC'; font-size: 30px; }
+.mention { background: rgba(88, 101, 242, .3); color: #C9CDFB; border-radius: 5px; padding: 0 4px; font-weight: 500; white-space: nowrap; }
+.inl { font-family: 'CC'; font-size: 0.84em; background: #1E1F22; border-radius: 5px; padding: 1px 6px; }
+.embed { margin-top: 10px; background: #2B2D31; border-radius: 6px; border-left: 7px solid #5BC98C; padding: 20px 26px; font-size: 32px; line-height: 1.42; max-width: 820px; position: relative; }
+.embed.st { display: flex; gap: 14px; align-items: flex-start; }
+.embed.st svg { width: 36px; height: 36px; flex: none; margin-top: 4px; }
+.embed .et { font-size: 33px; font-weight: 800; color: #F2F3F5; margin-bottom: 8px; }
+.embed .ft { font-size: 23px; color: #B5BAC1; margin-top: 14px; line-height: 1.35; }
+.hl { background: linear-gradient(transparent 56%, rgba(255, 107, 44, .5) 56%, rgba(255, 107, 44, .5) 92%, transparent 92%) no-repeat;
+       background-size: calc(var(--k, 0) * 100%) 100%; color: #F2F3F5; }
+.input { flex: none; margin: 0 26px 26px; height: 92px; background: #383A40; border-radius: 14px; display: flex; align-items: center; gap: 22px; padding: 0 26px; position: relative; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; padding-top: 2px; }
+.ph { font-size: 31px; color: #6D6F78; white-space: nowrap; overflow: hidden; }
+.typed { font-family: 'CC'; font-size: 29px; color: #DBDEE1; white-space: nowrap; overflow: hidden; }
+.caret { display: inline-block; width: 3px; height: 34px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+.typing { position: absolute; left: 30px; bottom: -4px; font-size: 22px; color: #B5BAC1; }
+
+/* trail */
+.sign { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Sta'; line-height: 0.9; }
+.sign .num { font-size: 330px; letter-spacing: -0.01em; }
+.sign .of { font-size: 150px; opacity: .45; }
+.tag { position: absolute; left: 0; right: 0; text-align: center; font-family: 'HG'; font-weight: 600; font-size: 38px; }
+.tag b { font-weight: 800; }
+
+/* fact */
+.rows { position: absolute; left: 150px; right: 150px; font-family: 'HG'; }
+.rows div { font-size: 44px; font-weight: 700; padding: 22px 0; border-top: 3px solid rgba(31, 36, 34, .35); text-align: center; }
+.rows div:last-child { border-bottom: 3px solid rgba(31, 36, 34, .35); }
+.strike { position: absolute; left: 0; right: 0; text-align: center; font-family: 'CC'; font-size: 34px; }
+
+/* end card */
+.logo { position: absolute; left: 50%; width: 260px; height: 260px; margin-left: -130px; }
+.cmd { position: absolute; left: 0; right: 0; text-align: center; font-family: 'CC'; font-weight: 400; font-size: 31px; }
+.cmd span { background: var(--ink); color: var(--paper); padding: 16px 26px 14px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'Sta'; font-size: 72px; letter-spacing: 0.02em; }
+.small { position: absolute; left: 0; right: 0; text-align: center; font-family: 'HG'; font-weight: 500; font-size: 30px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark): mira talks every day -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:150px;font-size:112px;line-height:0.98">
+    <span class="line"><span>mira talks here</span></span>
+    <span class="line"><span>every day.</span></span>
+    <span class="line"><span style="color:var(--blaze)">Gets nothing for it.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:560px;height:1060px"></div>
+</section>
+
+<!-- 1 turn (light): give her a quest -->
+<section class="shot light" id="s1">
+  <svg class="topo" id="topo1"></svg>
+  <svg class="topo" id="trail1"></svg>
+  <div class="head" style="top:300px;font-size:170px;line-height:0.96">
+    <span class="line"><span>Give her</span></span>
+    <span class="line"><span style="color:var(--blazed)">a quest.</span></span>
+  </div>
+</section>
+
+<!-- 2 action (dark): staff add one -->
+<section class="shot dark" id="s2">
+  <div class="head" style="top:190px;font-size:124px;line-height:0.98">
+    <span class="line"><span>Staff add one.</span></span>
+    <span class="line"><span style="color:var(--blaze)">One line.</span></span>
+  </div>
+  <div class="chat" id="chat2" style="top:500px;height:1060px"></div>
+</section>
+
+<!-- 3 trail (light): 50 messages later -->
+<section class="shot light" id="s3">
+  <svg class="topo" id="topo3"></svg>
+  <svg class="topo" id="trail3"></svg>
+  <div class="kicker" style="top:180px;color:var(--blazed)">Chatterbox</div>
+  <div class="head" style="top:232px;font-size:120px;line-height:0.98">
+    <span class="line"><span>Send 50 messages</span></span>
+    <span class="line"><span>each day.</span></span>
+  </div>
+  <div class="sign" id="sign3" style="top:1300px"><span class="num" id="num3">0</span><span class="of">/50</span></div>
+  <div class="tag" id="tag3" style="top:1630px;font-size:48px;font-weight:800;color:var(--blazed)">ready to claim</div>
+</section>
+
+<!-- 4 claim (dark): then she collects -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:150px;font-size:124px;line-height:0.98">
+    <span class="line"><span>Then she</span></span>
+    <span class="line"><span style="color:var(--blaze)">collects.</span></span>
+  </div>
+  <div class="chat" id="chat4" style="top:440px;height:1260px"></div>
+</section>
+
+<!-- 5 fact (orange) -->
+<section class="shot orange" id="s5">
+  <div class="head" style="top:380px;font-size:170px;line-height:0.96">
+    <span class="line"><span>Spam doesn’t</span></span>
+    <span class="line"><span>count.</span></span>
+  </div>
+  <div class="tag" id="tag5" style="top:760px;font-size:46px;font-weight:700">One message every 15 seconds does.</div>
+  <div class="rows" id="rows5" style="top:1000px">
+    <div>Messages, voice minutes or channels</div>
+    <div>Daily or weekly</div>
+    <div>Paid in your server’s coins</div>
+  </div>
+</section>
+
+<!-- 6 end card (light) -->
+<section class="shot light" id="s6">
+  <svg class="topo" id="topo6"></svg>
+  <img class="logo" id="logo6" src="../../assets/kaivor-logo.png" style="top:420px">
+  <div class="kicker" style="top:750px;color:var(--blazed)">New in Kaivor</div>
+  <div class="head" style="top:800px;font-size:200px;line-height:0.95">
+    <span class="line"><span>Quests</span></span>
+  </div>
+  <div class="cmd" style="top:1050px" id="cmd6"><span>,quest add messages 50 200 daily Chatterbox</span></div>
+  <div class="url" style="top:1170px;color:var(--ink)" id="url6">kaivor.space</div>
+  <div class="small" style="top:1270px" id="free6">Up to 3 quests on every free server.</div>
+</section>
+
+<script>
+const FPS = 60;
+// 163.64 BPM liquid drum & bass: one beat = 22 frames. Shots in beats: 8, 4, 10, 6, 10, 6, 8 (52 beats, 19.07 s).
+const BEAT = 22 / FPS;
+window.VIDEO = { fps: FPS, shots: [
+  { name: 'hook', seconds: 8 * BEAT }, { name: 'turn', seconds: 4 * BEAT }, { name: 'action', seconds: 10 * BEAT },
+  { name: 'trail', seconds: 6 * BEAT }, { name: 'claim', seconds: 10 * BEAT }, { name: 'fact', seconds: 6 * BEAT },
+  { name: 'end', seconds: 8 * BEAT },
+]};
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+
+// ---- topographic contour lines (seeded, every shot gets its own map) ----
+function rand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+function topo(svg, seed, color, alpha) {
+  const r = rand(seed);
+  const hills = [0, 1, 2].map(() => ({ x: 120 + r() * 840, y: 200 + r() * 1520, n: 6 + Math.floor(r() * 4), ph: r() * 6.28 }));
+  let d = '';
+  hills.forEach((h) => {
+    const harm = [1, 2, 3].map(() => ({ a: 0.06 + r() * 0.12, p: r() * 6.28 }));
+    for (let k = 1; k <= h.n; k++) {
+      const R = 70 * k + r() * 18;
+      const pts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        const w = 1 + harm.reduce((s, q, j) => s + q.a * Math.sin((j + 2) * a + q.p + k * 0.15), 0);
+        pts.push(`${(h.x + Math.cos(a) * R * w * 1.15).toFixed(1)},${(h.y + Math.sin(a) * R * w * 0.85).toFixed(1)}`);
+      }
+      d += `M${pts.join('L')}Z`;
+    }
+  });
+  svg.setAttribute('viewBox', '0 0 1080 1920');
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="${color}" stroke-opacity="${alpha}" stroke-width="2.4"/>`;
+}
+
+// ---- the trail: a dashed path that is drawn to a flag ----
+const TRAIL_TURN = 'M150 1700 C 320 1560, 260 1380, 470 1300 S 820 1240, 760 1080 S 600 900, 860 820';
+const TRAIL_BIG = 'M110 1220 C 260 1150, 300 1010, 470 980 S 760 1000, 820 880 S 860 700, 970 660';
+function trail(svg, d, k, opt) {
+  svg.setAttribute('viewBox', '0 0 1080 1920');
+  const end = opt.end;
+  const flagUp = out4(opt.flag || 0);
+  const len = opt.len;
+  const drawn = len * k;
+  svg.innerHTML = `
+    <path d="${d}" fill="none" stroke="${opt.dim}" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 22"/>
+    <path id="tp" d="${d}" fill="none" stroke="${opt.color}" stroke-width="9" stroke-linecap="round" stroke-dasharray="26 18"
+      style="clip-path:none" mask="url(#m)"/>
+    <mask id="m"><path d="${d}" fill="none" stroke="#fff" stroke-width="30" stroke-dasharray="${drawn} ${len + 10}"/></mask>
+    <g transform="translate(${end[0]},${end[1]})">
+      <line x1="0" y1="0" x2="0" y2="${-150 * flagUp}" stroke="${opt.pole}" stroke-width="8" stroke-linecap="round"/>
+      <path d="M0 ${-150 * flagUp} L ${96 * flagUp} ${-118 * flagUp} L 0 ${-86 * flagUp} Z" fill="${opt.color}"/>
+      <circle r="${14 * flagUp}" fill="${opt.pole}"/>
+    </g>
+    ${opt.dot ? `<circle cx="${opt.dot[0]}" cy="${opt.dot[1]}" r="22" fill="${opt.pole}"/><circle cx="${opt.dot[0]}" cy="${opt.dot[1]}" r="10" fill="${opt.color}"/>` : ''}`;
+}
+function pathLen(d) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('d', d);
+  const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  tmp.appendChild(s); document.body.appendChild(tmp);
+  const L = s.getTotalLength();
+  const at = (k) => { const q = s.getPointAtLength(L * k); return [q.x, q.y]; };
+  return { L, at };
+}
+const PT = pathLen(TRAIL_TURN), PB = pathLen(TRAIL_BIG);
+
+const CHECK = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>`;
+
+const U = {
+  mira: { name: 'mira', color: '#F2F3F5', bg: '#B4577F', i: 'M' },
+  sol:  { name: 'sol',  color: '#F5C77A', bg: '#A86F1E', i: 'S' },
+  bot:  { name: 'Kaivor', color: '#F2F3F5', bot: true },
+};
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// **bold**, {#channel}, `code`, [[highlight]]
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\{#([\w-]+)\}/g, '<span class="mention">#$1</span>')
+  .replace(/`(.+?)`/g, '<span class="inl">$1</span>').replace(/\[\[(.+?)\]\]/g, '<span class="hl">$1</span>');
+
+function msgHTML(m, i, arr) {
+  const u = U[m.u];
+  const grouped = i > 0 && arr[i - 1].u === m.u && m.group;
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.bot ? '<span class="app">APP</span>' : '';
+  let content;
+  if (m.ok) content = `<div class="embed st">${CHECK}<div>${md(m.ok)}</div></div>`;
+  else if (m.prog) content = progHTML();
+  else content = `<div class="text${m.cmd ? ' code' : ''}">${md(m.text)}</div>`;
+  if (grouped) return `<div class="msg" style="padding-top:0"><div class="av" style="height:0"></div><div class="body">${content}</div></div>`;
+  return `<div class="msg">${av}<div class="body"><div class="meta"><span class="who" style="color:${u.color}">${u.name}</span>${app}<span class="time">${m.time}</span></div>${content}</div></div>`;
+}
+function progHTML() {
+  return `<div class="embed" style="border-left-color:#658A95;width:830px">
+    <div class="et">mira: quests</div>
+    <div>${md('**Chatterbox** · 🎁 [[ready to claim]] · 200 coins · resets in 4 hours')}</div>
+    <div class="ft">Messages count at most one every 15 seconds. Voice counts minutes spent with someone else, not deafened.</div>
+  </div>`;
+}
+
+function renderChat(el, t, msgs, input, opt = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const ch = opt.channel || 'general';
+  el.innerHTML = `<div class="top"><span class="hash">#</span><span class="name">${ch}</span><span class="topic">${opt.topic || ''}</span></div>
+    <div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>
+    <div class="input"><span class="plus">+</span>${input && input.text !== undefined
+      ? `<span class="typed">${esc(input.text)}${input.caret ? '<span class="caret"></span>' : ''}</span>`
+      : `<span class="ph">Message #${ch}</span>`}
+      ${input && input.typing ? '<span class="typing"><b>Kaivor</b> is typing…</span>' : ''}</div>`;
+  if (newest && newest.at > -0.5) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+  if (opt.hl !== undefined) el.querySelectorAll('.hl').forEach((h) => h.style.setProperty('--k', String(opt.hl)));
+}
+
+function lines(sec, t, start, gap) {
+  sec.querySelectorAll('.head .line > span').forEach((s, i) => {
+    const e = out4(p(t, start + i * gap, 0.4));
+    s.style.transform = `translateY(${(1 - e) * 110}%)`;
+  });
+}
+function fade(el, t, a, d = 0.3, dy = 22) {
+  const q = out4(p(t, a, d));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * dy}px)`;
+}
+
+// ---- content (times in seconds within the shot; beat = 0.3667 s) ----
+const HOOK = [
+  { u: 'mira', text: 'morning!! who’s up', at: 0.15, time: '12/06/2026 9:12 AM' },
+  { u: 'mira', text: 'made a playlist for tonight, it’s in {#music}', at: 0.55, time: '12/06/2026 6:40 PM' },
+  { u: 'mira', text: 'gg everyone, that was so fun', at: 0.92, time: 'Yesterday at 11:48 PM' },
+  { u: 'mira', text: 'morning again lol', at: 1.29, time: 'Today at 8:03 AM' },
+  { u: 'mira', text: 'anyone want to play later?', at: 1.66, time: 'Today at 7:31 PM' },
+];
+
+const CMD = ',quest add messages 50 200 daily Chatterbox';
+const A = { ty0: 0.45, ty1: 1.55, send: 1.65, reply: 2.05 };
+const ACTION = [
+  { u: 'sol', text: ',economy config on', at: -1, cmd: true, time: 'Today at 7:40 PM' },
+  { u: 'bot', ok: 'The economy is **on**.', at: -1, time: 'Today at 7:40 PM' },
+  { u: 'sol', text: CMD, at: A.send, cmd: true, time: 'Today at 7:41 PM' },
+  { u: 'bot', ok: 'Quest **Chatterbox** saved: send 50 messages each day for **200** coins. Members see it with `quest progress` and collect with `quest claim`.', at: A.reply, time: 'Today at 7:41 PM' },
+];
+
+const C = { p: 0.2, pr: 0.55, ty0: 1.45, ty1: 1.85, send: 1.95, reply: 2.3 };
+const CLAIM = [
+  { u: 'mira', text: 'anyone want to play later?', at: -1, time: 'Today at 7:31 PM' },
+  { u: 'mira', text: ',quest progress', at: C.p, cmd: true, time: 'Today at 8:04 PM' },
+  { u: 'bot', prog: true, at: C.pr, time: 'Today at 8:04 PM' },
+  { u: 'mira', text: ',quest claim', at: C.send, cmd: true, time: 'Today at 8:04 PM' },
+  { u: 'bot', ok: 'You collected **200** coins for **Chatterbox**. You now have **1,450**.', at: C.reply, time: 'Today at 8:04 PM' },
+];
+
+const S = [...document.querySelectorAll('.shot')];
+topo(document.getElementById('topo1'), 11, '#1F2422', 0.13);
+topo(document.getElementById('topo3'), 37, '#1F2422', 0.12);
+topo(document.getElementById('topo6'), 52, '#1F2422', 0.09);
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, t, 0.0, 0.12);
+    renderChat(document.getElementById('chat0'), t, HOOK, undefined, { topic: 'say hi' });
+  } else if (shot === 1) {
+    lines(sec, t, 0.0, 0.1);
+    const k = out4(p(t, 0.12, 0.9));
+    trail(document.getElementById('trail1'), TRAIL_TURN, k, { len: PT.L, end: PT.at(1), flag: p(t, 0.95, 0.3),
+      color: '#C4470F', dim: 'rgba(31,36,34,.18)', pole: '#1F2422', dot: k > 0.01 ? PT.at(k) : null });
+  } else if (shot === 2) {
+    lines(sec, t, 0.0, 0.12);
+    const n = Math.round(CMD.length * p(t, A.ty0, A.ty1 - A.ty0));
+    let input;
+    if (t >= A.ty0 && t < A.send) input = { text: CMD.slice(0, n), caret: true };
+    else if (t >= A.send && t < A.reply) input = { typing: true };
+    renderChat(document.getElementById('chat2'), t, ACTION, input, { channel: 'staff', topic: 'staff only' });
+  } else if (shot === 3) {
+    fade(sec.querySelector('.kicker'), t, 0, 0.3, 12);
+    lines(sec, t, 0.04, 0.1);
+    const k = p(t, 0.2, 1.3);
+    const ke = k < 1 ? 0.5 - 0.5 * Math.cos(Math.PI * k) : 1;   // ease in-out walk
+    const count = Math.round(50 * ke);
+    document.getElementById('num3').textContent = String(count);
+    document.getElementById('num3').style.color = count === 50 ? '#C4470F' : '#1F2422';
+    trail(document.getElementById('trail3'), TRAIL_BIG, ke, { len: PB.L, end: PB.at(1), flag: p(t, 1.5, 0.3),
+      color: '#C4470F', dim: 'rgba(31,36,34,.2)', pole: '#1F2422', dot: PB.at(ke) });
+    fade(document.getElementById('tag3'), t, 1.6, 0.3, 16);
+  } else if (shot === 4) {
+    lines(sec, t, 0.0, 0.12);
+    let input;
+    if (t >= C.ty0 && t < C.send) input = { text: ',quest claim'.slice(0, Math.round(12 * p(t, C.ty0, C.ty1 - C.ty0))), caret: true };
+    else if ((t >= C.send && t < C.reply) || (t >= C.p && t < C.pr)) input = { typing: true };
+    renderChat(document.getElementById('chat4'), t, CLAIM, input, { hl: out4(p(t, 0.95, 0.3)) });
+  } else if (shot === 5) {
+    lines(sec, t, 0.0, 0.12);
+    fade(document.getElementById('tag5'), t, 0.45, 0.3, 16);
+    [...document.getElementById('rows5').children].forEach((d, i) => fade(d, t, 0.8 + i * 0.2, 0.3, 22));
+  } else if (shot === 6) {
+    const e = out4(p(t, 0, 0.45));
+    const logo = document.getElementById('logo6');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, t, 0.12, 0.1);
+    fade(sec.querySelector('.kicker'), t, 0.08, 0.35, 16);
+    fade(document.getElementById('cmd6'), t, 0.45, 0.35);
+    fade(document.getElementById('url6'), t, 0.65, 0.35);
+    fade(document.getElementById('free6'), t, 0.8, 0.35);
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

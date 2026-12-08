@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-08
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-07 posts (impersonation guard) show PUBLISHED on TikTok and YouTube, with no errors. The 12-06 and 12-07 videos are not in the analytics export yet.
+
+**Best of the videos at least 48 hours old:** booster roles (12-02, "boosted the server twice. same plain name.") stays on top: **629** views, 12 likes. Invite tracking (12-04) **571** views, 2 likes, and undo (12-05, "banned the wrong mira", now past 48 hours) **545** views, 2 likes, 1 comment are both within 20 % on views, so booster roles keeps the spot on interactions (12 vs 2 and 3). Button roles (12-01) 350, autoroles (12-03) 276. The numbers have barely moved since yesterday.
+
+**What seems to work:** unchanged: a hook that is one concrete, human moment with a name in it holds the 545–629 band; the video with by far the most likes is the one where a *member* gets something for themselves (booster roles). The plain staff chore (autoroles) is still the weakest.
+
+**Signal strength: medium.** Three videos in 545–629 against 276–350 is more than noise; the gaps inside the top band are not.
+
+**What today's video does with it:** nothing showable has shipped since `4742929` (the newer commits are dependency bumps, CI fixes and a dashboard sign-out), so it takes another of its twelve features with no video yet: quests, which members complete and get paid for in the server's coins, the closest of the remaining ones to booster roles' "a member gets something". The hook is mira, a regular who "talks here every day" and "gets nothing for it", then one staff command, her counter running to 50/50, and her collecting 200 coins. The caption opens on that moment.
+
 ## 2026-12-07
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-06 posts (findtime) show PUBLISHED on TikTok and YouTube, with no errors. The 12-06 video is not in the analytics export yet.
