@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-09
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-08 posts (quests) show PUBLISHED on TikTok and YouTube, with no errors.
+
+**Best of the videos at least 48 hours old:** findtime (12-06, "\"saturday at 8?\" whose 8?") is now past 48 hours with **667** views, 6 likes, just above booster roles (12-02, "boosted the server twice. same plain name.") at **655** views, 12 likes. That is within 20 % on views, so booster roles keeps the spot on interactions (12 vs 6). Invite tracking (12-04) 576, undo (12-05) 549. Not yet 48 hours old but already the two highest counts ever: impersonation guard (12-07, "teo got a dm from mira on the mod team. it wasn't mira.") **765** views after about 37 hours, and quests (12-08, "mira talks in the server every day") **700** views, 5 likes, 1 share after under a day.
+
+**What seems to work:** the band keeps rising: the last six videos all open on one concrete human moment with a name in it and sit at 549–765, against 283–352 for the ones that open on a chore. The two newest (a DM from a fake mod, mira getting nothing for talking) are the strongest starts so far, and both are about how a *member* feels. Likes still favour the member who gets something (booster roles).
+
+**Signal strength: medium.** Six videos in a 549–765 band against a 283–352 band is more than noise; the order inside the band is not.
+
+**What today's video does with it:** nothing showable has shipped since `4742929` (the newer commits are dependency bumps, CI fixes and a dashboard sign-out), so it takes another of its twelve features with no video yet: numbered rules (`rule add`, cited as `warn @member r3`). It is a staff tool, so it is told from the member's side, as a DM like the impersonation hook: juno is "warned for 'you know why'" and asks "which rule did i break", then one staff command and one cited warning later her DM reads "Rule 3 (No spam): 5 messages in a row" and she says "ok fair". The caption opens on that DM.
+
 ## 2026-12-08
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-07 posts (impersonation guard) show PUBLISHED on TikTok and YouTube, with no errors. The 12-06 and 12-07 videos are not in the analytics export yet.
