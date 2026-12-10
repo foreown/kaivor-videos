@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-10
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-09 posts (numbered rules) show PUBLISHED on TikTok and YouTube, with no errors. The 12-09 video is not in the analytics export yet.
+
+**Best of the videos at least 48 hours old:** impersonation guard (12-07, "teo got a dm from mira on the mod team. it wasn't mira.") is now past 48 hours with the most views ever, **765**, but only 2 likes. Booster roles (12-02, "boosted the server twice. same plain name.") has **655** views and 12 likes, and findtime (12-06) 667 views and 6 likes; both are within 20 % on views, so by the rule booster roles keeps the spot on interactions (12 vs 6 vs 2). Invite tracking (12-04) 576, undo (12-05) 549. Not yet 48 hours old: quests (12-08, "mira talks in the server every day") **700** views, 5 likes, 1 share.
+
+**What seems to work:** unchanged: every video since 12-02 that opens on one concrete human moment with a name in it sits at 549–765, against 283–352 for the ones that open on a chore. The top view counts (impersonation, quests) are told from how a *member* feels; likes still go to the member who gets something (booster roles).
+
+**Signal strength: medium.** Seven videos in a 549–765 band against a 283–352 band is more than noise; the order inside the band is not.
+
+**What today's video does with it:** nothing showable has shipped since `4742929` (the newer commits are dependency bumps, CI fixes and a dashboard sign-out), so it takes another of its twelve features with no video yet that is free on every server: access explain. It is a staff tool, so it opens on the member's side: "mira can't post in #art. Nobody knows why.", her message bar locked while friends ask her to post her art. One command later Kaivor's embed names the cause ("No: role overwrite for Muted in #art."), one more command removes the old Muted role, and mira posts "FINALLY 🎨". The caption opens on mira.
+
 ## 2026-12-09
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-08 posts (quests) show PUBLISHED on TikTok and YouTube, with no errors.

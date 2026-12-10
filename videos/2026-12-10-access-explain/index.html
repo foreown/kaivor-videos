@@ -1,0 +1,389 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: access explain, `access explain @mira #art` (aurora-bot commit 4742929 "Add the twelve new staff,
+  community and Q&A features").
+  Look: "keyhole" — raisin #2B1F1F / oyster #E7E3DA by shot, patina accent #46B39A (#1E6F5F on light) with one
+  full-patina fact shot, a big flat keyhole that fills with patina on the turn, and a "check ladder": the three
+  steps Kaivor walked through, stacked in Discord's order, the deciding overwrite knocked out in patina.
+  Rozha One for headlines, Funnel Sans for the chat UI, Xanh Mono only for commands.
+
+  Facts checked in aurora-bot:
+    src/commands/staff/access.ts
+      - `access explain <member> [#channel] [--permission <name>]`, userPermissions manage_roles; example
+        `access explain @sam #general`. With a channel and no --permission it explains View Channel and Send Messages.
+      - embed: colour COLORS.default (DEFAULT_EMBED_COLOR #658a95 in .env.example), title `${displayName} in #${channel}`
+        -> "mira in #art"; one field per permission named `✅ View Channel` / `⛔ Send Messages` (Discord's own answer);
+        value "Yes, because of <decidedBy>." or "No: <decidedBy>.", then the non-"none" steps marked ✅ / ⛔;
+        footer "Discord’s order: owner, Administrator, roles, then @everyone, role and member overwrites in the channel."
+      - not in src/services/premium/features.ts, so free on every server.
+    src/permissions/explain.ts (explainPermission), for mira = @everyone (View Channel + Send Messages, Discord's
+      default) + role Member (View Channel + Send Messages) + role Muted (neither), and #art with one overwrite,
+      Muted denying Send Messages:
+      - View Channel: steps "@everyone" allow, "role Member" allow -> "Yes, because of role Member."
+      - Send Messages: "@everyone" allow, "role Member" allow, then "role overwrite for Muted in #art" deny
+        -> "No: role overwrite for Muted in #art."
+      - flagName("ViewChannel") = "View Channel", flagName("SendMessages") = "Send Messages"
+    src/commands/roles/role.ts: `role remove <member> <role>` (manage_roles) ->
+      ctx.success(`Removed ${role} from ${member}.`) = "Removed @Muted from @mira." (mentions render, no pings)
+    src/commands/moderation/mute.ts: Kaivor's mute is the Muted role ("Remove the Muted role.")
+    src/framework/embeds.ts: successEmbed #5BC98C with the check badge.
+-->
+<style>
+@font-face { font-family: 'RZ'; font-weight: 400; src: url('../../node_modules/@fontsource/rozha-one/files/rozha-one-latin-400-normal.woff2'); }
+@font-face { font-family: 'FS'; font-weight: 400; src: url('../../node_modules/@fontsource/funnel-sans/files/funnel-sans-latin-400-normal.woff2'); }
+@font-face { font-family: 'FS'; font-weight: 600; src: url('../../node_modules/@fontsource/funnel-sans/files/funnel-sans-latin-600-normal.woff2'); }
+@font-face { font-family: 'FS'; font-weight: 700; src: url('../../node_modules/@fontsource/funnel-sans/files/funnel-sans-latin-700-normal.woff2'); }
+@font-face { font-family: 'FS'; font-weight: 800; src: url('../../node_modules/@fontsource/funnel-sans/files/funnel-sans-latin-800-normal.woff2'); }
+@font-face { font-family: 'XM'; font-weight: 400; src: url('../../node_modules/@fontsource/xanh-mono/files/xanh-mono-latin-400-normal.woff2'); }
+
+:root { --raisin: #2B1F1F; --oyster: #E7E3DA; --ink: #261B1B; --pat: #46B39A; --patd: #1E6F5F; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--raisin); }
+.shot { position: absolute; inset: 0; display: none; overflow: hidden; }
+.dark { background: var(--raisin); color: var(--oyster); }
+.light { background: var(--oyster); color: var(--ink); }
+.pat { background: var(--pat); color: var(--ink); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'RZ'; font-weight: 400; letter-spacing: -0.01em; }
+.line { display: block; overflow: hidden; padding: 0.06em 0 0.02em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { position: absolute; left: 0; right: 0; text-align: center; font-family: 'FS'; font-weight: 800; font-size: 32px; letter-spacing: 0.22em; text-transform: uppercase; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 12px; overflow: hidden;
+        font-family: 'FS', 'Noto Color Emoji'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 96px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 34px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 48px; color: #80848E; font-weight: 600; }
+.chat .top .name { font-size: 36px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 28px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 18px; }
+.msg { display: flex; gap: 26px; padding: 14px 34px; }
+.av { width: 84px; height: 84px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 38px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: baseline; gap: 14px; }
+.who { font-size: 36px; font-weight: 700; }
+.app { font-size: 21px; font-weight: 800; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px 2px; transform: translateY(-4px); }
+.time { font-size: 24px; color: #949BA4; }
+.text { font-size: 36px; line-height: 1.36; color: #DBDEE1; margin-top: 2px; }
+.code { font-family: 'XM'; font-size: 36px; }
+.ment { background: rgba(88,101,242,.3); color: #C9CDFB; border-radius: 4px; padding: 0 4px; font-weight: 600; }
+.rment { background: rgba(128,132,142,.25); color: #C4C9CE; border-radius: 4px; padding: 0 4px; font-weight: 600; }
+.embed { margin-top: 10px; background: #2B2D31; border-radius: 6px; border-left: 7px solid #5BC98C; padding: 20px 26px; font-size: 33px; line-height: 1.4; max-width: 820px; position: relative; }
+.embed.st { display: flex; gap: 14px; align-items: flex-start; }
+.embed.st svg { width: 36px; height: 36px; flex: none; margin-top: 4px; }
+.embed .et { font-size: 35px; font-weight: 800; color: #F2F3F5; margin-bottom: 6px; line-height: 1.25; }
+.embed .fl { font-size: 31px; font-weight: 800; color: #F2F3F5; margin-top: 16px; }
+.embed .fv { font-size: 31px; line-height: 1.42; }
+.embed .ft { font-size: 23px; color: #B5BAC1; margin-top: 18px; line-height: 1.35; }
+.pic { margin-top: 10px; width: 520px; height: 290px; border-radius: 8px; overflow: hidden; position: relative; background: #E9C46A; }
+.input { flex: none; margin: 0 26px 26px; height: 92px; background: #383A40; border-radius: 12px; display: flex; align-items: center; gap: 22px; padding: 0 26px; position: relative; }
+.input.locked { background: #2B2D31; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; padding-top: 2px; }
+.ph { font-size: 32px; color: #6D6F78; white-space: nowrap; overflow: hidden; }
+.lockt { font-size: 29px; color: #949BA4; white-space: nowrap; }
+.typed { font-family: 'XM'; font-size: 35px; color: #DBDEE1; white-space: nowrap; overflow: hidden; }
+.caret { display: inline-block; width: 3px; height: 36px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+.typing { position: absolute; left: 30px; bottom: -4px; font-size: 22px; color: #B5BAC1; }
+.cursor { position: absolute; width: 54px; height: 70px; z-index: 5; }
+
+/* turn: keyhole */
+.keyhole { position: absolute; left: 50%; width: 360px; height: 560px; margin-left: -180px; }
+
+/* reveal: the check ladder */
+.ladder { position: absolute; left: 110px; right: 110px; font-family: 'FS'; }
+.rung { position: relative; height: 165px; display: flex; align-items: center; gap: 30px; padding: 0 36px;
+        border: 4px solid var(--ink); background: var(--oyster); font-size: 44px; font-weight: 700; }
+.rung + .rung { margin-top: 60px; }
+.rung + .rung::before { content: ''; position: absolute; left: 50%; top: -64px; width: 4px; height: 60px; margin-left: -2px; background: var(--ink); }
+.rung .mk { width: 64px; height: 64px; flex: none; }
+.rung.no { background: var(--patd); color: var(--oyster); border-color: var(--patd); font-size: 40px; }
+.perm { position: absolute; left: 0; right: 0; text-align: center; font-family: 'FS'; font-weight: 800; font-size: 34px; letter-spacing: 0.2em; text-transform: uppercase; }
+.why { position: absolute; left: 0; right: 0; text-align: center; font-family: 'RZ'; font-size: 84px; }
+
+/* fact */
+.tag { position: absolute; left: 0; right: 0; text-align: center; font-family: 'FS'; font-weight: 600; font-size: 44px; }
+
+/* end card */
+.logo { position: absolute; left: 50%; width: 250px; height: 250px; margin-left: -125px; }
+.cmd { position: absolute; left: 0; right: 0; text-align: center; font-family: 'XM'; font-size: 44px; }
+.cmd span { background: var(--ink); color: var(--oyster); padding: 14px 28px 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'RZ'; font-size: 84px; }
+.small { position: absolute; left: 0; right: 0; text-align: center; font-family: 'FS'; font-weight: 600; font-size: 34px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark): mira can't post in #art -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:110px;font-size:104px;line-height:1.0">
+    <span class="line"><span>mira can’t post</span></span>
+    <span class="line"><span>in #art.</span></span>
+    <span class="line"><span style="color:var(--pat)">Nobody knows why.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:580px;height:1120px"></div>
+  <svg class="cursor" id="cur0" viewBox="0 0 54 70"><path d="M4 3 L4 56 L17 44 L26 66 L35 62 L26 41 L44 41 Z" fill="#fff" stroke="#111" stroke-width="3" stroke-linejoin="round"/></svg>
+</section>
+
+<!-- 1 turn (light): ask Kaivor why -->
+<section class="shot light" id="s1">
+  <div class="head" style="top:300px;font-size:150px;line-height:1.0">
+    <span class="line"><span>Ask Kaivor</span></span>
+    <span class="line"><span style="color:var(--patd)">why.</span></span>
+  </div>
+  <svg class="keyhole" id="key1" viewBox="0 0 360 560" style="top:820px"></svg>
+</section>
+
+<!-- 2 action (dark): one command -->
+<section class="shot dark" id="s2">
+  <div class="head" style="top:150px;font-size:112px;line-height:1.0">
+    <span class="line"><span>One command.</span></span>
+  </div>
+  <div class="chat" id="chat2" style="top:340px;height:1340px"></div>
+</section>
+
+<!-- 3 reveal (light): the check ladder -->
+<section class="shot light" id="s3">
+  <div class="head" style="top:250px;font-size:140px;line-height:1.0">
+    <span class="line"><span>Found it.</span></span>
+  </div>
+  <div class="perm" id="perm3" style="top:530px;color:var(--patd)">Send Messages, in Discord’s order</div>
+  <div class="ladder" id="lad3" style="top:640px">
+    <div class="rung"><svg class="mk" viewBox="0 0 64 64"><path d="M12 33 L27 48 L53 18" fill="none" stroke="#261B1B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>@everyone</div>
+    <div class="rung"><svg class="mk" viewBox="0 0 64 64"><path d="M12 33 L27 48 L53 18" fill="none" stroke="#261B1B" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>role Member</div>
+    <div class="rung no"><svg class="mk" viewBox="0 0 64 64"><path d="M15 15 L49 49 M49 15 L15 49" fill="none" stroke="#E7E3DA" stroke-width="8" stroke-linecap="round"/></svg>role overwrite for Muted in #art</div>
+  </div>
+  <div class="why" id="why3" style="top:1440px;line-height:1.05">
+    <span class="line"><span>An old Muted role.</span></span>
+  </div>
+</section>
+
+<!-- 4 fix (dark): one line later -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:120px;font-size:112px;line-height:1.0">
+    <span class="line"><span>One line later.</span></span>
+  </div>
+  <div class="chat" id="chat4" style="top:400px;height:1240px"></div>
+</section>
+
+<!-- 5 fact (patina) -->
+<section class="shot pat" id="s5">
+  <div class="head" style="top:600px;font-size:124px;line-height:1.05">
+    <span class="line"><span>Every role.</span></span>
+    <span class="line"><span>Every overwrite.</span></span>
+  </div>
+  <div class="tag" id="tag5" style="top:960px;font-size:46px">In the order Discord checks them.</div>
+</section>
+
+<!-- 6 end card (light) -->
+<section class="shot light" id="s6">
+  <img class="logo" id="logo6" src="../../assets/kaivor-logo.png" style="top:420px">
+  <div class="kicker" style="top:740px;color:var(--patd)">New in Kaivor</div>
+  <div class="head" style="top:800px;font-size:150px;line-height:1.0">
+    <span class="line"><span>Access</span></span>
+    <span class="line"><span style="color:var(--patd)">explain</span></span>
+  </div>
+  <div class="cmd" style="top:1180px" id="cmd6"><span>,access explain @member #channel</span></div>
+  <div class="url" style="top:1300px" id="url6">kaivor.space</div>
+  <div class="small" style="top:1430px" id="free6">Free on every server.</div>
+</section>
+
+<script>
+const FPS = 60;
+// 87.80 BPM neo-soul: one beat = 41 frames. Shots in beats: 5, 2, 6, 5, 5, 3, 5 (31 beats, 21.18 s).
+const BF = 41;
+const BEAT = BF / FPS;
+const BEATS = [5, 2, 6, 5, 5, 3, 5];
+const NAMES = ['hook', 'turn', 'action', 'reveal', 'fix', 'fact', 'end'];
+window.VIDEO = { fps: FPS, shots: BEATS.map((b, i) => ({ name: NAMES[i], seconds: (b * BF) / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const inout = (t) => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 8 * t ** 4 : 1 - Math.pow(-2 * t + 2, 4) / 2; };
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+
+const CHECK = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>`;
+const LOCK = `<svg viewBox="0 0 24 24" width="34" height="34"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="#949BA4"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="#949BA4" stroke-width="2.4"/></svg>`;
+
+const U = {
+  mira: { name: 'mira', color: '#F0B8A0', bg: '#B5654A', i: 'M' },
+  teo:  { name: 'teo',  color: '#9CC7E8', bg: '#3F6E95', i: 'T' },
+  sol:  { name: 'sol',  color: '#E9D27A', bg: '#8C7A2E', i: 'S' },
+  juno: { name: 'juno', color: '#B9DDA8', bg: '#5F8A4E', i: 'J' },
+  bot:  { name: 'Kaivor', color: '#F2F3F5', bot: true },
+};
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// **bold**, @@user / @&role mentions
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/@&amp;(\w+)/g, '<span class="rment">@$1</span>').replace(/@@(\w+)/g, '<span class="ment">@$1</span>');
+
+const PIC = `<div class="pic"><svg viewBox="0 0 520 290" width="520" height="290">
+  <rect width="520" height="290" fill="#1F3A4D"/><circle cx="380" cy="96" r="58" fill="#E9C46A"/>
+  <path d="M0 230 L120 150 L210 210 L330 120 L520 240 L520 290 L0 290 Z" fill="#E76F51"/>
+  <path d="M0 260 L160 205 L300 255 L420 215 L520 250 L520 290 L0 290 Z" fill="#F4A261"/>
+  <text x="34" y="70" font-family="Rozha One, RZ" font-size="46" fill="#F2F3F5">GAME NIGHT</text></svg></div>`;
+
+function explainEmbed() {
+  return `<div class="embed" style="border-left-color:#658A95;width:850px;max-width:none">
+    <div class="et">mira in #art</div>
+    <div class="fl">✅ View Channel</div>
+    <div class="fv">Yes, because of role Member.<br>✅ @everyone<br>✅ role Member</div>
+    <div class="fl">⛔ Send Messages</div>
+    <div class="fv">No: role overwrite for Muted in #art.<br>✅ @everyone<br>✅ role Member<br>⛔ role overwrite for Muted in #art</div>
+    <div class="ft">Discord’s order: owner, Administrator, roles, then @everyone, role and member overwrites in the channel.</div>
+  </div>`;
+}
+
+function msgHTML(m, i, arr) {
+  const u = U[m.u];
+  const grouped = i > 0 && arr[i - 1].u === m.u && m.group;
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.bot ? '<span class="app">APP</span>' : '';
+  let content;
+  if (m.ok) content = `<div class="embed st">${CHECK}<div>${md(m.ok)}</div></div>`;
+  else if (m.explain) content = explainEmbed();
+  else content = `<div class="text${m.cmd ? ' code' : ''}">${md(m.text)}</div>${m.pic ? PIC : ''}`;
+  if (grouped) return `<div class="msg" style="padding-top:0"><div class="av" style="height:0"></div><div class="body">${content}</div></div>`;
+  return `<div class="msg">${av}<div class="body"><div class="meta"><span class="who" style="color:${u.color}">${u.name}</span>${app}<span class="time">${m.time}</span></div>${content}</div></div>`;
+}
+
+function renderChat(el, t, msgs, input, opt = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const ch = opt.channel || 'general';
+  const top = `<div class="top"><span class="hash">#</span><span class="name">${ch}</span><span class="topic">${opt.topic || ''}</span></div>`;
+  let bar;
+  if (opt.locked) bar = `<div class="input locked">${LOCK}<span class="lockt">You do not have permission to send messages in this channel.</span></div>`;
+  else bar = `<div class="input"><span class="plus">+</span>${input && input.text !== undefined
+      ? `<span class="typed">${esc(input.text)}${input.caret ? '<span class="caret"></span>' : ''}</span>`
+      : `<span class="ph">Message #${ch}</span>`}
+      ${input && input.typing ? '<span class="typing"><b>Kaivor</b> is typing…</span>' : ''}</div>`;
+  el.innerHTML = `${top}<div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${bar}`;
+  if (newest && newest.at > -0.5) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+}
+
+function lines(root, t, start, gap, sel = '.head .line > span') {
+  root.querySelectorAll(sel).forEach((s, i) => {
+    const e = out4(p(t, start + i * gap, 0.4));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function fade(el, t, a, d = 0.3, dy = 22) {
+  const q = out4(p(t, a, d));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * dy}px)`;
+}
+
+// ---- content (times in seconds within the shot; one beat = 0.683 s) ----
+const H = { click: B(3.5) };
+const HOOK = [
+  { u: 'sol', text: 'poster for game night is done', pic: true, at: 0.15, time: 'Today at 8:32 PM' },
+  { u: 'juno', text: 'sol this is so good', at: B(1.5), time: 'Today at 8:33 PM' },
+  { u: 'teo', text: '@@mira post yours too!', at: B(2.5), time: 'Today at 8:33 PM' },
+];
+
+const EXPLAIN = ',access explain @mira #art';
+const A = { ty0: B(0.5), ty1: B(2), send: B(2.25), reply: B(3) };
+const ACTION = [
+  { u: 'juno', text: 'mira still can’t post in #art', at: -1, time: 'Today at 8:36 PM' },
+  { u: 'teo', text: 'her roles look fine to me??', at: -1, time: 'Today at 8:36 PM' },
+  { u: 'teo', text: EXPLAIN, at: A.send, cmd: true, time: 'Today at 8:37 PM' },
+  { u: 'bot', explain: true, at: A.reply, time: 'Today at 8:37 PM' },
+];
+
+const REMOVE = ',role remove @mira Muted';
+const F = { ty0: B(0.25), ty1: B(1.25), send: B(1.4), reply: B(2), m1: B(3), m2: B(3.75) };
+const FIX = [
+  { u: 'sol', text: 'poster for game night is done', at: -1, time: 'Today at 8:32 PM' },
+  { u: 'juno', text: 'sol this is so good', at: -1, time: 'Today at 8:33 PM' },
+  { u: 'teo', text: REMOVE, at: F.send, cmd: true, time: 'Today at 8:38 PM' },
+  { u: 'bot', ok: 'Removed @&Muted from @@mira.', at: F.reply, time: 'Today at 8:38 PM' },
+  { u: 'mira', text: 'FINALLY 🎨', at: F.m1, time: 'Today at 8:38 PM' },
+  { u: 'mira', text: 'ok posting mine now', at: F.m2, group: true, time: 'Today at 8:38 PM' },
+];
+
+function keyhole(fill) {
+  // a flat keyhole: circle + flared slot, filling with patina from the bottom
+  const h = 560 * fill;
+  return `<defs><clipPath id="kh"><circle cx="180" cy="170" r="150"/><path d="M110 250 L250 250 L300 560 L60 560 Z"/></clipPath></defs>
+    <g clip-path="url(#kh)"><rect width="360" height="560" fill="#261B1B"/><rect y="${560 - h}" width="360" height="${h}" fill="#1E6F5F"/></g>`;
+}
+
+const S = [...document.querySelectorAll('.shot')];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, t, 0.0, 0.12);
+    renderChat(document.getElementById('chat0'), t, HOOK, undefined, { channel: 'art', topic: 'show us what you made', locked: true });
+    // mira's cursor goes for the message bar, clicks, the bar shakes: no permission
+    const cur = document.getElementById('cur0');
+    const m = inout(p(t, B(2.3), B(1.15)));
+    const x = 820 + (520 - 820) * m, y = 1900 + (1640 - 1900) * m;
+    const press = t >= H.click && t < H.click + 0.12 ? 0.86 : 1;
+    cur.style.left = `${x}px`; cur.style.top = `${y}px`; cur.style.transform = `scale(${press})`;
+    cur.style.display = t >= B(2.3) ? 'block' : 'none';
+    const bar = sec.querySelector('.input');
+    const k = p(t, H.click, 0.45);
+    bar.style.transform = k > 0 && k < 1 ? `translateX(${Math.sin(k * Math.PI * 6) * 14 * (1 - k)}px)` : '';
+    if (t >= H.click) bar.style.boxShadow = 'inset 0 0 0 3px #46B39A';
+  } else if (shot === 1) {
+    lines(sec, t, 0.0, 0.08);
+    const key = document.getElementById('key1');
+    key.innerHTML = keyhole(out4(p(t, 0.35, 0.6)));
+    fade(key, t, 0.05, 0.3, 30);
+  } else if (shot === 2) {
+    lines(sec, t, 0.0, 0.12);
+    const n = Math.round(EXPLAIN.length * p(t, A.ty0, A.ty1 - A.ty0));
+    let input;
+    if (t >= A.ty0 && t < A.send) input = { text: EXPLAIN.slice(0, n), caret: true };
+    else if (t >= A.send && t < A.reply) input = { typing: true };
+    renderChat(document.getElementById('chat2'), t, ACTION, input, { channel: 'staff', topic: 'staff only' });
+  } else if (shot === 3) {
+    lines(sec, t, 0.0, 0.1);
+    fade(document.getElementById('perm3'), t, 0.15, 0.3, 14);
+    const at = [B(0.5), B(1), B(2)];
+    [...document.getElementById('lad3').children].forEach((r, i) => {
+      const e = out4(p(t, at[i], 0.25));
+      r.style.opacity = t >= at[i] ? '1' : '0';
+      r.style.transform = `translateY(${(1 - e) * 26}px)`;
+    });
+    lines(sec, t, B(3), 0.1, '.why .line > span');
+  } else if (shot === 4) {
+    lines(sec, t, 0.0, 0.12);
+    const n = Math.round(REMOVE.length * p(t, F.ty0, F.ty1 - F.ty0));
+    let input;
+    if (t >= F.ty0 && t < F.send) input = { text: REMOVE.slice(0, n), caret: true };
+    else if (t >= F.send && t < F.reply) input = { typing: true };
+    renderChat(document.getElementById('chat4'), t, FIX, input, { channel: 'art', topic: 'show us what you made' });
+  } else if (shot === 5) {
+    lines(sec, t, -1, 0);   // hard cut onto the full headline
+    fade(document.getElementById('tag5'), t, B(1), 0.3, 16);
+  } else if (shot === 6) {
+    const e = out4(p(t, 0, 0.45));
+    const logo = document.getElementById('logo6');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, t, 0.12, 0.1);
+    fade(sec.querySelector('.kicker'), t, 0.08, 0.35, 16);
+    fade(document.getElementById('cmd6'), t, B(1), 0.35);
+    fade(document.getElementById('url6'), t, B(1.5), 0.35);
+    fade(document.getElementById('free6'), t, B(2), 0.35);
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>
