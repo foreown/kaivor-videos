@@ -1,0 +1,368 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: kaivor ask, `kaivor ask how do i see my rank` (aurora-bot commit 4742929 "Add the twelve new staff,
+  community and Q&A features").
+  Look: "index card": library green #17291F / index card #F3EDDF by shot, cornflower accent #6C8AF7 (#2D4BC0 on
+  light), light shots ruled like an index card (one cornflower header rule, faint blue lines), a flat index card with a
+  big "?" that slides up on the turn, and four real example questions as index cards on the fact shot.
+  Calistoga for headlines, Radio Canada Big for the chat UI, 0xProto only for commands.
+
+  Facts checked in aurora-bot:
+    src/commands/configuration/kaivor.ts (ask)
+      - name 'kaivor ask', alias 'ask', usage '<question>', no userPermissions, cooldown 5, no premium flag.
+      - examples: 'kaivor ask why can’t I use ban', 'kaivor ask is automod on', 'kaivor ask what does rule 3 say',
+        'kaivor ask how do I make a ticket panel'.
+      - reply: embed colour COLORS.default (DEFAULT_EMBED_COLOR #658a95 in .env.example), title answer.title,
+        description answer.lines joined by "\n", footer "Answered from Kaivor’s settings and command docs. No AI, and
+        nothing you ask is stored.", then up to 3 link buttons labelled "Docs: <command>".
+    src/services/ask/index.ts
+      - classifyQuestion('how do i see my rank') = 'search' (no access/prefix/plan/rule/status words), no feature key
+        matches, so searchCommands() over the visible catalog. Run for real against all 713 visible commands
+        (loadCommands + searchCommands): rank, modstats, premium, in that order.
+      - title 'These look like what you want'; each line `**name**: description\n\`,name usage\`` plus
+        ` · e.g. \`,example\`` from the command's first example.
+    src/commands/levels/rank.ts: rank, usage '[member]', example 'rank', 'Show your level, XP and position on the leaderboard.'
+    modstats: usage '[member] [period]', example 'modstats', 'See how active each moderator has been, or look at one of them.'
+    premium: no usage, example 'premium', 'See this server’s plan: what is free, what Kaivor Premium adds, and how to get it.'
+    src/services/premium/features.ts: kaivor ask is not listed, so it is free on every server.
+-->
+<style>
+@font-face { font-family: 'CG'; font-weight: 400; src: url('../../node_modules/@fontsource/calistoga/files/calistoga-latin-400-normal.woff2'); }
+@font-face { font-family: 'RC'; font-weight: 400; src: url('../../node_modules/@fontsource/radio-canada-big/files/radio-canada-big-latin-400-normal.woff2'); }
+@font-face { font-family: 'RC'; font-weight: 500; src: url('../../node_modules/@fontsource/radio-canada-big/files/radio-canada-big-latin-500-normal.woff2'); }
+@font-face { font-family: 'RC'; font-weight: 600; src: url('../../node_modules/@fontsource/radio-canada-big/files/radio-canada-big-latin-600-normal.woff2'); }
+@font-face { font-family: 'RC'; font-weight: 700; src: url('../../node_modules/@fontsource/radio-canada-big/files/radio-canada-big-latin-700-normal.woff2'); }
+@font-face { font-family: 'XP'; font-weight: 400; src: url('../../node_modules/@fontsource/0xproto/files/0xproto-latin-400-normal.woff2'); }
+
+:root { --green: #17291F; --card: #F3EDDF; --ink: #1A2420; --corn: #6C8AF7; --cornd: #2D4BC0; --rule: #CBD5E6; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--green); }
+.shot { position: absolute; inset: 0; display: none; overflow: hidden; }
+.dark { background: var(--green); color: var(--card); }
+/* light shots are ruled like an index card: a cornflower header rule and faint blue lines */
+.light { color: var(--ink);
+  background:
+    linear-gradient(var(--cornd), var(--cornd)) 0 236px / 100% 4px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 70px, var(--rule) 70px 72px) 0 240px / 100% 100% no-repeat,
+    var(--card); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'CG'; font-weight: 400; letter-spacing: -0.01em; }
+.line { display: block; overflow: hidden; padding: 0.06em 0 0.04em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { position: absolute; left: 0; right: 0; text-align: center; font-family: 'RC'; font-weight: 700; font-size: 32px; letter-spacing: 0.22em; text-transform: uppercase; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 60px; width: 960px; background: #313338; border-radius: 12px; overflow: hidden;
+        font-family: 'RC', 'Noto Color Emoji'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 96px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 34px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 48px; color: #80848E; font-weight: 500; }
+.chat .top .name { font-size: 36px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 28px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 18px; }
+.msg { display: flex; gap: 26px; padding: 14px 34px; }
+.av { width: 84px; height: 84px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 38px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: baseline; gap: 14px; }
+.who { font-size: 36px; font-weight: 700; }
+.app { font-size: 21px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px 2px; transform: translateY(-4px); }
+.time { font-size: 24px; color: #949BA4; }
+.text { font-size: 37px; line-height: 1.36; color: #DBDEE1; margin-top: 2px; }
+.code { font-family: 'XP'; font-size: 34px; }
+.ic { font-family: 'XP'; font-size: 0.86em; background: #1E1F22; border-radius: 5px; padding: 1px 7px; color: #DBDEE1; }
+.embed { margin-top: 10px; background: #2B2D31; border-radius: 6px; border-left: 7px solid #658A95; padding: 20px 26px 22px; font-size: 30px; line-height: 1.42; width: 830px; position: relative; }
+.embed .et { font-size: 34px; font-weight: 700; color: #F2F3F5; margin-bottom: 10px; line-height: 1.25; }
+.embed .ent { position: relative; margin-bottom: 8px; }
+.embed .ent b { color: #F2F3F5; font-weight: 700; }
+.embed .ft { font-size: 23px; color: #B5BAC1; margin-top: 16px; line-height: 1.35; }
+.mark { position: absolute; left: -16px; top: -8px; right: -12px; bottom: -6px; border: 5px solid var(--corn); border-radius: 8px; transform-origin: left center; }
+.btns { display: flex; gap: 14px; margin-top: 14px; }
+.btn { background: #4E5058; color: #F2F3F5; border-radius: 6px; font-size: 27px; font-weight: 600; padding: 12px 20px; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.btn svg { width: 24px; height: 24px; }
+.input { flex: none; margin: 0 26px 26px; height: 92px; background: #383A40; border-radius: 12px; display: flex; align-items: center; gap: 22px; padding: 0 26px; position: relative; }
+.plus { width: 46px; height: 46px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 40px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; padding-top: 2px; }
+.ph { font-size: 32px; color: #6D6F78; white-space: nowrap; overflow: hidden; }
+.typed { font-family: 'XP'; font-size: 32px; color: #DBDEE1; white-space: nowrap; overflow: hidden; }
+.caret { display: inline-block; width: 3px; height: 36px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+.typing { position: absolute; left: 30px; bottom: -4px; font-size: 22px; color: #B5BAC1; }
+
+/* the hook counter */
+.count { color: var(--corn); display: inline-block; min-width: 0.6em; }
+
+/* index cards */
+.icard { position: absolute; left: 50%; background: #FBF8F1; color: var(--ink); overflow: hidden;
+  background:
+    linear-gradient(var(--cornd), var(--cornd)) 0 86px / 100% 4px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 52px, var(--rule) 52px 54px) 0 90px / 100% 100% no-repeat,
+    #FBF8F1; }
+.bigq { position: absolute; left: 0; right: 0; text-align: center; font-family: 'CG'; color: var(--cornd); }
+.qcard { position: absolute; left: 50%; width: 860px; height: 150px; margin-left: -430px; display: flex; align-items: center; justify-content: center;
+  font-family: 'XP'; font-size: 38px; color: var(--ink); background:
+    linear-gradient(var(--cornd), var(--cornd)) 0 30px / 100% 3px no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 40px, var(--rule) 40px 42px) 0 33px / 100% 100% no-repeat,
+    #FBF8F1; }
+.qcard .pre { color: #6B7A8F; margin-right: 0.5em; }
+
+.tag { position: absolute; left: 0; right: 0; text-align: center; font-family: 'RC'; font-weight: 500; font-size: 40px; line-height: 1.35; }
+
+/* end card */
+.logo { position: absolute; left: 50%; width: 250px; height: 250px; margin-left: -125px; }
+.cmd { position: absolute; left: 0; right: 0; text-align: center; font-family: 'XP'; font-size: 40px; }
+.cmd span { background: var(--ink); color: var(--card); padding: 14px 28px 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'CG'; font-size: 84px; }
+.small { position: absolute; left: 0; right: 0; text-align: center; font-family: 'RC'; font-weight: 600; font-size: 34px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark): juno asked 3 times -->
+<section class="shot dark" id="s0">
+  <div class="head" style="top:96px;font-size:112px;line-height:1.0">
+    <span class="line"><span>juno asked</span></span>
+    <span class="line"><span><span class="count" id="n0">1</span> <span id="w0">time.</span></span></span>
+  </div>
+  <div class="head" id="h0b" style="top:1702px;font-size:92px;line-height:1.0">
+    <span class="line"><span style="color:var(--corn)">Nobody answered.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:390px;height:1280px"></div>
+</section>
+
+<!-- 1 turn (light): so she asked Kaivor -->
+<section class="shot light" id="s1">
+  <div class="head" style="top:330px;font-size:150px;line-height:1.0">
+    <span class="line"><span>So she asked</span></span>
+    <span class="line"><span style="color:var(--cornd)">Kaivor.</span></span>
+  </div>
+  <div class="icard" id="card1" style="top:900px;width:620px;height:600px;margin-left:-310px">
+    <div class="bigq" style="top:30px;font-size:540px;line-height:1">?</div>
+  </div>
+</section>
+
+<!-- 2 action (dark): one question -->
+<section class="shot dark" id="s2">
+  <div class="head" style="top:120px;font-size:112px;line-height:1.0">
+    <span class="line"><span>One question.</span></span>
+  </div>
+  <div class="chat" id="chat2" style="top:300px;height:1500px"></div>
+</section>
+
+<!-- 3 result (light): answered -->
+<section class="shot light" id="s3">
+  <div class="head" style="top:290px;font-size:140px;line-height:1.0">
+    <span class="line"><span>Answered.</span></span>
+    <span class="line"><span style="color:var(--cornd)">No mod needed.</span></span>
+  </div>
+  <div class="chat" id="chat3" style="top:660px;height:1100px"></div>
+</section>
+
+<!-- 4 fact (dark): no AI -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:150px;font-size:136px;line-height:1.0">
+    <span class="line"><span>No AI.</span></span>
+    <span class="line"><span style="color:var(--corn)">Nothing stored.</span></span>
+  </div>
+  <div id="cards4">
+    <div class="qcard" style="top:560px;transform:rotate(-1.6deg)"><span class="pre">,kaivor ask</span>why can’t I use ban</div>
+    <div class="qcard" style="top:760px;transform:rotate(1.2deg)"><span class="pre">,kaivor ask</span>is automod on</div>
+    <div class="qcard" style="top:960px;transform:rotate(-0.9deg)"><span class="pre">,kaivor ask</span>what does rule 3 say</div>
+    <div class="qcard" style="top:1160px;transform:rotate(1.5deg);font-size:34px"><span class="pre">,kaivor ask</span>how do I make a ticket panel</div>
+  </div>
+  <div class="tag" id="tag4" style="top:1440px">Answered from the server’s own settings<br>and Kaivor’s command docs.</div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:390px">
+  <div class="kicker" style="top:700px;color:var(--cornd)">New in Kaivor</div>
+  <div class="head" style="top:760px;font-size:150px;line-height:1.0">
+    <span class="line"><span>Kaivor</span></span>
+    <span class="line"><span style="color:var(--cornd)">ask</span></span>
+  </div>
+  <div class="cmd" style="top:1150px" id="cmd5"><span>,kaivor ask why can’t I use ban</span></div>
+  <div class="url" style="top:1270px" id="url5">kaivor.space</div>
+  <div class="small" style="top:1410px" id="free5">Free on every server.</div>
+</section>
+
+<script>
+const FPS = 60;
+// 171.43 BPM ska: one beat = 21 frames (0.35 s). Shots in beats: 8, 4, 16, 10, 9, 11 (58 beats, 20.30 s).
+const BF = 21;
+const BEAT = BF / FPS;
+const BEATS = [8, 4, 16, 10, 9, 11];
+const NAMES = ['hook', 'turn', 'action', 'result', 'fact', 'end'];
+window.VIDEO = { fps: FPS, shots: BEATS.map((b, i) => ({ name: NAMES[i], seconds: (b * BF) / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+
+const EXT = `<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="#F2F3F5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+const U = {
+  juno: { name: 'juno', color: '#B9DDA8', bg: '#5F8A4E', i: 'J' },
+  teo:  { name: 'teo',  color: '#9CC7E8', bg: '#3F6E95', i: 'T' },
+  sol:  { name: 'sol',  color: '#E9D27A', bg: '#8C7A2E', i: 'S' },
+  bot:  { name: 'Kaivor', color: '#F2F3F5', bot: true },
+};
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// **bold**, `inline code`
+const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<span class="ic">$1</span>');
+
+// Kaivor's real answer to "how do i see my rank" (searchCommands over the visible catalog: rank, modstats, premium)
+const ENTRIES = [
+  '**rank**: Show your level, XP and position on the leaderboard.<br>`,rank [member]` · e.g. `,rank`',
+  '**modstats**: See how active each moderator has been, or look at one of them.<br>`,modstats [member] [period]` · e.g. `,modstats`',
+  '**premium**: See this server’s plan: what is free, what Kaivor Premium adds, and how to get it.<br>`,premium` · e.g. `,premium`',
+];
+function askEmbed() {
+  const ents = ENTRIES.map((e, i) => `<div class="ent">${i === 0 ? '<div class="mark"></div>' : ''}${md(e).replace(/&lt;br>/g, '<br>')}</div>`).join('');
+  return `<div class="embed">
+    <div class="et">These look like what you want</div>
+    ${ents}
+    <div class="ft">Answered from Kaivor’s settings and command docs. No AI, and nothing you ask is stored.</div>
+  </div>
+  <div class="btns">${['rank', 'modstats', 'premium'].map((n) => `<div class="btn">Docs: ${n}${EXT}</div>`).join('')}</div>`;
+}
+
+function msgHTML(m, i, arr) {
+  const u = U[m.u];
+  const grouped = i > 0 && arr[i - 1].u === m.u && m.group;
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.bot ? '<span class="app">APP</span>' : '';
+  const content = m.ask ? askEmbed() : `<div class="text${m.cmd ? ' code' : ''}">${md(m.text)}</div>`;
+  if (grouped) return `<div class="msg" style="padding-top:0"><div class="av" style="height:0"></div><div class="body">${content}</div></div>`;
+  return `<div class="msg">${av}<div class="body"><div class="meta"><span class="who" style="color:${u.color}">${u.name}</span>${app}<span class="time">${m.time}</span></div>${content}</div></div>`;
+}
+
+function renderChat(el, t, msgs, input, opt = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const ch = opt.channel || 'general';
+  const top = `<div class="top"><span class="hash">#</span><span class="name">${ch}</span><span class="topic">${opt.topic || ''}</span></div>`;
+  const bar = `<div class="input"><span class="plus">+</span>${input && input.text !== undefined
+      ? `<span class="typed">${esc(input.text)}${input.caret ? '<span class="caret"></span>' : ''}</span>`
+      : `<span class="ph">Message #${ch}</span>`}
+      ${input && input.typing ? '<span class="typing"><b>Kaivor</b> is typing…</span>' : ''}</div>`;
+  el.innerHTML = `${top}<div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${bar}`;
+  if (newest && newest.at > -0.5) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.2));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+  return el;
+}
+
+function lines(root, t, start, gap, sel = '.head .line > span') {
+  root.querySelectorAll(sel).forEach((s, i) => {
+    const e = out4(p(t, start + i * gap, 0.4));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function fade(el, t, a, d = 0.3, dy = 22) {
+  const q = out4(p(t, a, d));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * dy}px)`;
+}
+
+// ---- content (times in seconds within the shot; one beat = 0.35 s) ----
+const Q = [0.05, B(3), B(5.5)];   // juno's three questions
+const HOOK = [
+  { u: 'sol', text: 'who took the last movie night pick', at: -1, time: 'Today at 3:58 PM' },
+  { u: 'teo', text: 'not me 👀', at: -1, time: 'Today at 3:59 PM' },
+  { u: 'juno', text: 'how do i see my rank?', at: Q[0], time: 'Today at 4:02 PM' },
+  { u: 'teo', text: 'game night at 8 tonight?', at: B(1), time: 'Today at 4:03 PM' },
+  { u: 'sol', text: 'i’m in', at: B(2), time: 'Today at 4:03 PM' },
+  { u: 'juno', text: 'how do i see my rank??', at: Q[1], time: 'Today at 4:11 PM' },
+  { u: 'teo', text: 'sol bring snacks this time', at: B(4.25), time: 'Today at 4:12 PM' },
+  { u: 'juno', text: 'hello?? how do i see my rank', at: Q[2], time: 'Today at 4:19 PM' },
+];
+
+const ASK = ',kaivor ask how do i see my rank';
+const A = { ty0: B(0.5), ty1: B(3), send: B(3.25), reply: B(4.25), mark: B(8) };
+const ACTION = [
+  ...HOOK.slice(2).map((m) => ({ ...m, at: -1 })),
+  { u: 'juno', text: ASK, at: A.send, cmd: true, time: 'Today at 4:20 PM' },
+  { u: 'bot', ask: true, at: A.reply, time: 'Today at 4:20 PM' },
+];
+
+const R = { m1: B(1), m2: B(3.5), m3: B(6) };
+const RESULT = [
+  { u: 'juno', text: ASK, at: -1, cmd: true, time: 'Today at 4:20 PM' },
+  { u: 'bot', ask: true, at: -1, time: 'Today at 4:20 PM' },
+  { u: 'juno', text: 'oh it’s just `,rank` 😅', at: R.m1, time: 'Today at 4:20 PM' },
+  { u: 'teo', text: 'wait how do i see mine', at: R.m2, time: 'Today at 4:21 PM' },
+  { u: 'juno', text: 'ask kaivor lol', at: R.m3, time: 'Today at 4:21 PM' },
+];
+
+const S = [...document.querySelectorAll('.shot')];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    const n = Q.filter((q) => t >= q).length || 1;
+    document.getElementById('n0').textContent = String(n);
+    document.getElementById('w0').textContent = n === 1 ? 'time.' : 'times.';
+    // the number knocks up a little each time it changes
+    const since = t - Q[n - 1];
+    const k = n > 1 ? 1 - out4(p(since, 0, 0.25)) : 0;
+    document.getElementById('n0').style.transform = `translateY(${-k * 18}px)`;
+    lines(sec, t, 0.0, 0.1, '#s0 .head:first-child .line > span');
+    lines(sec, t, B(6.5), 0.1, '#h0b .line > span');
+    renderChat(document.getElementById('chat0'), t, HOOK, undefined, { topic: 'hang out, say hi' });
+  } else if (shot === 1) {
+    lines(sec, t, 0.0, 0.08);
+    const card = document.getElementById('card1');
+    const e = out4(p(t, 0.1, 0.45));
+    card.style.transform = `translateY(${(1 - e) * 900}px) rotate(${-3 * e}deg)`;
+  } else if (shot === 2) {
+    lines(sec, t, 0.0, 0.12);
+    const n = Math.round(ASK.length * p(t, A.ty0, A.ty1 - A.ty0));
+    let input;
+    if (t >= A.ty0 && t < A.send) input = { text: ASK.slice(0, n), caret: true };
+    else if (t >= A.send && t < A.reply) input = { typing: true };
+    const el = renderChat(document.getElementById('chat2'), t, ACTION, input, { topic: 'hang out, say hi' });
+    const mark = el.querySelector('.mark');
+    if (mark) {
+      const e = out4(p(t, A.mark, 0.3));
+      mark.style.opacity = t >= A.mark ? '1' : '0';
+      mark.style.transform = `scaleX(${0.6 + 0.4 * e})`;
+    }
+  } else if (shot === 3) {
+    lines(sec, t, 0.0, 0.12);
+    const el = renderChat(document.getElementById('chat3'), t, RESULT, undefined, { topic: 'hang out, say hi' });
+    const mark = el.querySelector('.mark');
+    if (mark) mark.style.opacity = '1';
+  } else if (shot === 4) {
+    lines(sec, t, -1, 0);   // hard cut onto the full headline
+    [...document.getElementById('cards4').children].forEach((c, i) => {
+      const a = B(1 + i);
+      const e = out4(p(t, a, 0.25));
+      const rot = c.style.transform.match(/rotate\([^)]*\)/)[0];
+      c.style.opacity = t >= a ? '1' : '0';
+      c.style.transform = `translateY(${(1 - e) * 60}px) ${rot}`;
+    });
+    fade(document.getElementById('tag4'), t, B(5.5), 0.3, 16);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.45));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, t, 0.12, 0.1);
+    fade(sec.querySelector('.kicker'), t, 0.08, 0.35, 16);
+    fade(document.getElementById('cmd5'), t, B(2), 0.35);
+    fade(document.getElementById('url5'), t, B(3), 0.35);
+    fade(document.getElementById('free5'), t, B(4), 0.35);
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>

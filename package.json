@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Kaivor daily promo video tooling",
   "dependencies": {
+    "@fontsource/0xproto": "^5.2.2",
     "@fontsource/abril-fatface": "^5.3.0",
     "@fontsource/albert-sans": "^5.3.0",
     "@fontsource/alfa-slab-one": "^5.3.0",
@@ -23,6 +24,7 @@
     "@fontsource/bowlby-one": "^5.3.0",
     "@fontsource/bricolage-grotesque": "^5.0.0",
     "@fontsource/bungee": "^5.3.0",
+    "@fontsource/calistoga": "^5.3.1",
     "@fontsource/caprasimo": "^5.3.0",
     "@fontsource/cascadia-code": "^5.3.1",
     "@fontsource/caveat": "^5.3.1",
@@ -88,6 +90,7 @@
     "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@fontsource/pt-mono": "^5.3.0",
     "@fontsource/public-sans": "^5.3.0",
+    "@fontsource/radio-canada-big": "^5.3.1",
     "@fontsource/readex-pro": "^5.3.0",
     "@fontsource/red-hat-mono": "^5.3.0",
     "@fontsource/red-hat-text": "^5.3.0",

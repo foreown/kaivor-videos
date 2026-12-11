@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-11
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-10 posts (access explain) show PUBLISHED on TikTok and YouTube, with no errors. The 12-09 and 12-10 videos are still not in the analytics export, and every number in it is exactly the same as on 12-09 and 12-10, so the export looks frozen rather than the videos having stopped.
+
+**Best of the videos at least 48 hours old:** quests (12-08, "mira talks in the server every day") is now past 48 hours. Impersonation guard (12-07) still has the most views, **765**, but quests **700** (5 likes, 1 share), findtime (12-06) **667** (6 likes) and booster roles (12-02, "boosted the server twice. same plain name.") **655** (12 likes) are all within 20 %, so by the rule booster roles keeps the spot on interactions (12 vs 6, 6 and 2). Invite tracking (12-04) 576, undo (12-05) 549; autoroles (12-03) 283 and button roles (12-01) 352 are still the low band.
+
+**What seems to work:** unchanged: every video since 12-02 that opens on one concrete human moment with a name in it sits at 549–765, against 283–352 for the ones that open on a chore. The top view counts are told from how a *member* feels; likes go to the member who gets something.
+
+**Signal strength: medium.** Seven videos in a 549–765 band against a 283–352 band is more than noise; the order inside the band is not, and a frozen export adds no new evidence today.
+
+**What today's video does with it:** nothing showable has shipped since `4742929` (the newer commits are dependency bumps, CI fixes and a dashboard sign-out), so it takes another of its twelve features with no video yet that is free on every server and that members use themselves: `kaivor ask`. The hook is a member, a name and a number: "juno asked 3 times. Nobody answered." while the chat talks past her question. One `kaivor ask` later Kaivor's answer has `rank` first, and juno says "oh it's just ,rank". The caption opens on juno.
+
 ## 2026-12-10
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-09 posts (numbered rules) show PUBLISHED on TikTok and YouTube, with no errors. The 12-09 video is not in the analytics export yet.
