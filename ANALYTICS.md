@@ -2,6 +2,18 @@
 
 One entry per video, newest first (VIDEO_RULES.md section 9). Numbers come from Metricool (brand 7853528) and are a snapshot from that day.
 
+## 2026-12-12
+
+**Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting failed yesterday:** both 12-11 posts (kaivor ask) show ERROR in Metricool, TikTok and YouTube alike, with "You have reached your Metricool account limit." The 12-10 video (access explain) is now in the export with **665** views, but it is not yet 48 hours old (published 12-10 09:03).
+
+**Best of the videos at least 48 hours old:** unchanged. Impersonation guard (12-07) still has the most views, **765**, but quests (12-08) **700** (5 likes, 1 share), booster roles (12-02) **683** (12 likes) and findtime (12-06) **668** (6 likes) are all within 20 %, so by the rule booster roles ("boosted the server twice. same plain name.") keeps the spot on interactions (12 vs 6, 6 and 2). Undo (12-05) 549, invite tracking (12-04) 577, numbered rules (12-09) 342; autoroles (12-03) 283 and button roles (12-01) 352 are still the low band.
+
+**What seems to work:** unchanged: openings on one concrete human moment with a name and a number in it sit at 549–765, openings on a chore at 283–352. Access explain (a staff tool told from mira's side) already has 665 inside 48 hours, which supports "tell a staff tool from the member's side". Numbered rules (342) is the one recent miss in the high band: its hook was a quote, not a person and a number.
+
+**Signal strength: medium.** Eight videos in the 549–765 band against a 283–352 band is more than noise; the order inside the band is not.
+
+**What today's video does with it:** nothing showable has shipped since `4742929` (the newer commits are dependency bumps, CI fixes and a dashboard sign-out), and the only one of its twelve features with no video yet that is free on every server is weekly patch notes, so that is today's. It is a staff setting, so it is told from teo's side: "teo was gone 7 days." while he asks about #art-share, the @Artist people and quests; a week after one `patchnotes channel #announcements` Kaivor's patch notes answer all three, and they are marked. The caption opens on teo and the number.
+
 ## 2026-12-11
 
 **Data:** TikTok has views, likes, comments and shares; full-watch rate and watch time are still empty. YouTube returns no rows at all, so this read is TikTok only. **Posting works:** both 12-10 posts (access explain) show PUBLISHED on TikTok and YouTube, with no errors. The 12-09 and 12-10 videos are still not in the analytics export, and every number in it is exactly the same as on 12-09 and 12-10, so the export looks frozen rather than the videos having stopped.

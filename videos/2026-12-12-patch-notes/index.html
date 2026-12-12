@@ -1,0 +1,427 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  Kaivor promo: weekly patch notes, `patchnotes channel #announcements` (aurora-bot commit 4742929 "Add the twelve new
+  staff, community and Q&A features").
+  Look: "green-bar printout": printer charcoal #1D1E24 / green-bar paper #F4F2E8 with pale green bands #DDEBD8 by
+  shot, fern accent #4CB869 (#1E6B35 on light). Light shots are continuous tractor-feed paper: green bands, a
+  perforated margin with sprocket holes on both sides. On the turn a printout feeds up out of a flat printer; on the
+  fact shot the seven real section names print onto a strip line by line.
+  Arvo (700) for headlines, Mona Sans for the chat UI and the small text, Iosevka only for commands.
+
+  Facts checked in aurora-bot:
+    src/commands/staff/patchnotes.ts
+      - 'patchnotes channel', usage '<#channel>', example 'patchnotes channel #announcements', userPermissions
+        manage_guild. Reply ctx.success(`Weekly patch notes will go to ${target}, next <t:..:R>. ` +
+        '`patchnotes preview` shows what they would say now, and `patchnotes post` posts them straight away.')
+      - setPatchNotesChannel sets lastPostedAt = now, so nextPatchNotesAt = now + 7 days: "next in 7 days".
+    src/services/patchnotes/index.ts
+      - PATCH_NOTES_EVERY_MS = 7 days; "Free for every server"; ticket and temporary voice channels are left out.
+      - embed: colour COLORS.default (DEFAULT_EMBED_COLOR #658a95 in .env.example), title `${guild.name} · patch notes`,
+        description `What changed from <t:since:D> to <t:until:D>.`, one field per section, server icon as thumbnail,
+        timestamp = now.
+      - sections, in this order: New channels, New roles, New emojis and stickers, Rules ("New: **4. No spoilers**"),
+        New things to earn ("New quests: **Chatterbox**. See them with `quest list`."), Coming up ("**name** <t:..:F>",
+        only events in the next 7 days), The week in numbers ("💬 N messages (+18% on last week)",
+        "🎙️ N hours in voice (+5% on last week)", "📥 N joined · 📤 N left · N members now").
+      - changeWord: Math.round((now - before) / before * 100): 4,812 vs 4,078 -> +18%; 3,780 vs 3,600 voice minutes
+        (63 hours) -> +5%.
+    src/workers/register.ts: postDuePatchNotes runs every 30 minutes, so the weekly post lands within 30 min of the week.
+    src/commands/economy/quests.ts: 'quest list' exists.
+    src/framework/slash.ts: patchnotes sits under /staff.
+    src/services/premium/features.ts: patch notes are not listed, so free on every server.
+    src/framework/embeds.ts + src/services/emoji/index.ts: success embed #5BC98C with the check badge.
+-->
+<style>
+@font-face { font-family: 'AR'; font-weight: 700; src: url('../../node_modules/@fontsource/arvo/files/arvo-latin-700-normal.woff2'); }
+@font-face { font-family: 'MS'; font-weight: 400; src: url('../../node_modules/@fontsource/mona-sans/files/mona-sans-latin-400-normal.woff2'); }
+@font-face { font-family: 'MS'; font-weight: 500; src: url('../../node_modules/@fontsource/mona-sans/files/mona-sans-latin-500-normal.woff2'); }
+@font-face { font-family: 'MS'; font-weight: 600; src: url('../../node_modules/@fontsource/mona-sans/files/mona-sans-latin-600-normal.woff2'); }
+@font-face { font-family: 'MS'; font-weight: 700; src: url('../../node_modules/@fontsource/mona-sans/files/mona-sans-latin-700-normal.woff2'); }
+@font-face { font-family: 'IO'; font-weight: 400; src: url('../../node_modules/@fontsource/iosevka/files/iosevka-latin-400-normal.woff2'); }
+
+:root { --char: #1D1E24; --paper: #F4F2E8; --band: #DDEBD8; --ink: #1C221E; --fern: #4CB869; --fernd: #1E6B35; --hole: #C9C6B8; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--char); }
+.shot { position: absolute; inset: 0; display: none; overflow: hidden; }
+.dark { background: var(--char); color: var(--paper); }
+/* green-bar tractor-feed paper: green bands two lines tall, a perforated margin with sprocket holes on both sides */
+.light { color: var(--ink);
+  background:
+    radial-gradient(circle at 30px 30px, var(--hole) 0 11px, transparent 12px) 0 0 / 60px 60px repeat-y,
+    radial-gradient(circle at 30px 30px, var(--hole) 0 11px, transparent 12px) 1020px 0 / 60px 60px repeat-y,
+    repeating-linear-gradient(to bottom, transparent 0 6px, #CFCBBB 6px 12px) 60px 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(to bottom, transparent 0 6px, #CFCBBB 6px 12px) 1018px 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(to bottom, var(--band) 0 120px, transparent 120px 240px) 62px 0 / 956px 100% no-repeat,
+    var(--paper); }
+
+.head { position: absolute; left: 0; right: 0; text-align: center; font-family: 'AR'; font-weight: 700; letter-spacing: -0.015em; }
+.line { display: block; overflow: hidden; padding: 0.05em 0 0.06em; }
+.line > span { display: inline-block; will-change: transform; }
+.kicker { position: absolute; left: 0; right: 0; text-align: center; font-family: 'MS'; font-weight: 700; font-size: 32px; letter-spacing: 0.2em; text-transform: uppercase; }
+
+/* generic Discord-style chat (no Discord logo or wordmark) */
+.chat { position: absolute; left: 70px; width: 940px; background: #313338; border-radius: 10px; overflow: hidden;
+        font-family: 'MS', 'Noto Color Emoji'; color: #DBDEE1; display: flex; flex-direction: column; }
+.chat .top { height: 94px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 32px; border-bottom: 2px solid #26282C; }
+.chat .top .hash { font-size: 46px; color: #80848E; font-weight: 500; }
+.chat .top .name { font-size: 35px; font-weight: 700; color: #F2F3F5; }
+.chat .top .topic { font-size: 27px; color: #949BA4; border-left: 2px solid #3F4147; padding-left: 18px; margin-left: 4px; white-space: nowrap; }
+.chat .list { flex: 1; overflow: hidden; position: relative; }
+.chat .stack { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 16px; }
+.msg { display: flex; gap: 24px; padding: 13px 30px; }
+.av { width: 80px; height: 80px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 36px; color: #fff; overflow: hidden; }
+.av img { width: 100%; height: 100%; display: block; }
+.body { min-width: 0; flex: 1; }
+.meta { display: flex; align-items: baseline; gap: 14px; }
+.who { font-size: 34px; font-weight: 700; }
+.app { font-size: 20px; font-weight: 700; color: #fff; background: #5865F2; border-radius: 5px; padding: 3px 9px 2px; transform: translateY(-4px); }
+.time { font-size: 23px; color: #949BA4; }
+.text { font-size: 36px; line-height: 1.36; color: #DBDEE1; margin-top: 2px; }
+.code { font-family: 'IO'; font-size: 34px; }
+.ic { font-family: 'IO'; font-size: 0.88em; background: #1E1F22; border-radius: 5px; padding: 1px 7px; color: #DBDEE1; white-space: nowrap; }
+.chm { background: rgba(88,101,242,0.3); color: #C9CDFB; border-radius: 4px; padding: 0 4px; font-weight: 500; }
+.rlm { background: rgba(232,121,160,0.16); color: #E879A0; border-radius: 4px; padding: 0 4px; font-weight: 500; }
+.embed { margin-top: 10px; background: #2B2D31; border-radius: 6px; border-left: 7px solid #658A95; padding: 20px 26px 22px; font-size: 33px; line-height: 1.42; width: 806px; position: relative; }
+.embed.ok { border-left-color: #5BC98C; font-size: 31px; line-height: 1.42; }
+.embed .et { font-size: 36px; font-weight: 700; color: #F2F3F5; margin-bottom: 6px; line-height: 1.25; padding-right: 110px; }
+.embed .ed { padding-right: 110px; }
+.embed .thumb { position: absolute; right: 22px; top: 20px; width: 96px; height: 96px; border-radius: 8px; overflow: hidden; }
+.embed .fn { font-size: 30px; font-weight: 700; color: #F2F3F5; margin-top: 16px; }
+.embed .fv { position: relative; }
+.embed .fv b { color: #F2F3F5; font-weight: 700; }
+.embed .ft { font-size: 25px; color: #B5BAC1; margin-top: 14px; }
+.badge { display: inline-block; width: 30px; height: 30px; vertical-align: -5px; margin-right: 6px; }
+.emo { display: inline-block; width: 44px; height: 44px; vertical-align: -8px; margin-right: 8px; }
+.mk { position: relative; display: inline-block; }
+.mk .ring { position: absolute; left: -7px; top: -4px; right: -7px; bottom: -4px; border: 5px solid var(--fern); border-radius: 8px; transform-origin: left center; opacity: 0; }
+.input { flex: none; margin: 0 24px 24px; height: 88px; background: #383A40; border-radius: 10px; display: flex; align-items: center; gap: 22px; padding: 0 24px; position: relative; }
+.plus { width: 44px; height: 44px; border-radius: 50%; background: #B5BAC1; color: #383A40; font-size: 38px; font-weight: 700;
+        display: flex; align-items: center; justify-content: center; line-height: 1; flex: none; padding-top: 2px; }
+.ph { font-size: 31px; color: #6D6F78; white-space: nowrap; overflow: hidden; }
+.typed { font-family: 'IO'; font-size: 32px; color: #DBDEE1; white-space: nowrap; overflow: hidden; }
+.caret { display: inline-block; width: 3px; height: 36px; background: #DBDEE1; vertical-align: middle; margin-left: 2px; }
+.typing { position: absolute; left: 28px; bottom: -4px; font-size: 21px; color: #B5BAC1; }
+.date { display: flex; align-items: center; gap: 18px; padding: 10px 30px 4px; font-size: 22px; font-weight: 600; color: #949BA4; }
+.date::before, .date::after { content: ''; flex: 1; height: 2px; background: #3F4147; }
+
+/* the turn: a flat printer feeding a printout */
+.printer { position: absolute; left: 50%; width: 820px; margin-left: -410px; }
+.pbody { position: absolute; left: 0; right: 0; height: 300px; background: #2C2E36; border-radius: 10px; }
+.pslot { position: absolute; left: 90px; right: 90px; height: 20px; background: #121317; border-radius: 4px; }
+.plight { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--fern); }
+.feed { position: absolute; left: 50%; width: 600px; margin-left: -300px; overflow: hidden; }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 820px;
+  background:
+    radial-gradient(circle at 20px 20px, var(--hole) 0 8px, transparent 9px) 0 0 / 40px 40px repeat-y,
+    radial-gradient(circle at 20px 20px, var(--hole) 0 8px, transparent 9px) 560px 0 / 40px 40px repeat-y,
+    repeating-linear-gradient(to bottom, var(--band) 0 70px, #FBFAF4 70px 140px) 40px 0 / 520px 100% no-repeat,
+    #FBFAF4; }
+.sheet .ptitle { position: absolute; left: 40px; right: 40px; text-align: center; font-family: 'AR'; font-weight: 700; color: var(--ink); }
+.sheet .prow { position: absolute; left: 80px; right: 80px; height: 14px; background: #B9C3B5; border-radius: 2px; }
+
+/* the fact strip */
+.strip { position: absolute; left: 50%; width: 760px; margin-left: -380px;
+  background:
+    radial-gradient(circle at 22px 22px, #8F8C80 0 8px, transparent 9px) 0 0 / 44px 44px repeat-y,
+    radial-gradient(circle at 22px 22px, #8F8C80 0 8px, transparent 9px) 716px 0 / 44px 44px repeat-y,
+    repeating-linear-gradient(to bottom, var(--band) 0 88px, #FBFAF4 88px 176px) 44px 0 / 672px 100% no-repeat,
+    #FBFAF4; }
+.strip .row { position: absolute; left: 44px; right: 44px; height: 88px; display: flex; align-items: center; justify-content: center;
+  font-family: 'MS'; font-weight: 600; font-size: 40px; color: var(--ink); }
+
+.tag { position: absolute; left: 0; right: 0; text-align: center; font-family: 'MS'; font-weight: 500; font-size: 40px; line-height: 1.35; }
+
+/* end card */
+.logo { position: absolute; left: 50%; width: 240px; height: 240px; margin-left: -120px; }
+.cmd { position: absolute; left: 0; right: 0; text-align: center; font-family: 'IO'; font-size: 40px; }
+.cmd span { background: var(--char); color: var(--paper); padding: 14px 28px 12px; }
+.url { position: absolute; left: 0; right: 0; text-align: center; font-family: 'AR'; font-weight: 700; font-size: 84px; }
+.small { position: absolute; left: 0; right: 0; text-align: center; font-family: 'MS'; font-weight: 600; font-size: 34px; }
+</style>
+</head>
+<body>
+
+<!-- 0 hook (dark): teo was gone 7 days -->
+<section class="shot dark" id="s0">
+  <div class="head" id="h0" style="top:110px;font-size:118px;line-height:1.0">
+    <span class="line"><span>teo was gone</span></span>
+    <span class="line"><span style="color:var(--fern)">7 days.</span></span>
+  </div>
+  <div class="chat" id="chat0" style="top:440px;height:1150px"></div>
+  <div class="head" id="h0b" style="top:1680px;font-size:92px;line-height:1.0">
+    <span class="line"><span>What did he miss?</span></span>
+  </div>
+</section>
+
+<!-- 1 turn (light): Kaivor took notes -->
+<section class="shot light" id="s1">
+  <div class="head" style="top:250px;font-size:150px;line-height:1.0">
+    <span class="line"><span>Kaivor</span></span>
+    <span class="line"><span style="color:var(--fernd)">took notes.</span></span>
+  </div>
+  <div class="feed" id="feed1" style="top:640px;height:820px">
+    <div class="sheet" id="sheet1">
+      <div class="ptitle" style="top:40px;font-size:66px;line-height:1.05">PATCH<br>NOTES</div>
+      <div class="prow" style="top:250px;right:200px"></div>
+      <div class="prow" style="top:320px"></div>
+      <div class="prow" style="top:390px;right:140px"></div>
+      <div class="prow" style="top:460px;right:250px"></div>
+      <div class="prow" style="top:530px"></div>
+      <div class="prow" style="top:600px;right:180px"></div>
+      <div class="prow" style="top:670px;right:300px"></div>
+      <div class="prow" style="top:740px;right:120px"></div>
+    </div>
+  </div>
+  <div class="printer" style="top:1450px;height:300px">
+    <div class="pbody" style="top:0"></div>
+    <div class="pslot" style="top:16px"></div>
+    <div class="plight" id="light1" style="right:60px;top:230px"></div>
+  </div>
+</section>
+
+<!-- 2 action (dark): set it up once -->
+<section class="shot dark" id="s2">
+  <div class="head" style="top:190px;font-size:112px;line-height:1.0">
+    <span class="line"><span>Set it up once.</span></span>
+  </div>
+  <div class="chat" id="chat2" style="top:400px;height:1220px"></div>
+</section>
+
+<!-- 3 result (light): a week later -->
+<section class="shot light" id="s3">
+  <div class="head" style="top:150px;font-size:112px;line-height:1.0">
+    <span class="line"><span>A week later:</span></span>
+  </div>
+  <div class="chat" id="chat3" style="top:310px;height:1550px"></div>
+</section>
+
+<!-- 4 fact (dark): written every week -->
+<section class="shot dark" id="s4">
+  <div class="head" style="top:130px;font-size:108px;line-height:1.05">
+    <span class="line"><span>Every week.</span></span>
+    <span class="line"><span style="color:var(--fern)">Nobody writes it.</span></span>
+  </div>
+  <div class="strip" id="strip4" style="top:470px;height:616px">
+    <div class="row" style="top:0">New channels</div>
+    <div class="row" style="top:88px">New roles</div>
+    <div class="row" style="top:176px">New emojis and stickers</div>
+    <div class="row" style="top:264px">Rules</div>
+    <div class="row" style="top:352px">New things to earn</div>
+    <div class="row" style="top:440px">Coming up</div>
+    <div class="row" style="top:528px">The week in numbers</div>
+  </div>
+  <div class="tag" id="tag4" style="top:1220px">Kaivor sees what changed<br>and posts it for everyone.</div>
+  <div class="tag" id="free4" style="top:1420px;color:var(--fern);font-weight:700">Free on every server.</div>
+</section>
+
+<!-- 5 end card (light) -->
+<section class="shot light" id="s5">
+  <img class="logo" id="logo5" src="../../assets/kaivor-logo.png" style="top:390px">
+  <div class="kicker" style="top:700px;color:var(--fernd)">New in Kaivor</div>
+  <div class="head" style="top:760px;font-size:150px;line-height:1.0">
+    <span class="line"><span>Patch</span></span>
+    <span class="line"><span style="color:var(--fernd)">notes</span></span>
+  </div>
+  <div class="cmd" style="top:1150px" id="cmd5"><span>,patchnotes channel #announcements</span></div>
+  <div class="url" style="top:1270px" id="url5">kaivor.space</div>
+  <div class="small" style="top:1410px" id="free5">Free on every server.</div>
+</section>
+
+<script>
+const FPS = 60;
+// 116.13 BPM northern soul: one beat = 31 frames. Shots in beats: 7, 3, 7, 9, 6, 7 (39 beats, 20.15 s).
+const BF = 31;
+const BEAT = BF / FPS;
+const BEATS = [7, 3, 7, 9, 6, 7];
+const NAMES = ['hook', 'turn', 'action', 'result', 'fact', 'end'];
+window.VIDEO = { fps: FPS, shots: BEATS.map((b, i) => ({ name: NAMES[i], seconds: (b * BF) / FPS })) };
+
+const out4 = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 4);
+const p = (t, a, d) => Math.min(1, Math.max(0, (t - a) / d));
+const B = (n) => n * BEAT;
+
+const CHECK = `<svg class="badge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#5BC98C"/><g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.4 12.4 3.1 3.1 6.1-6.6"/></g></svg>`;
+// the made-up server's icon: a flat pine on a hill
+const ICON = `<svg viewBox="0 0 96 96" width="96" height="96"><rect width="96" height="96" fill="#2F5D50"/><circle cx="70" cy="26" r="11" fill="#F2D27A"/><path d="M0 80 Q48 58 96 80 V96 H0Z" fill="#1F3F36"/><path d="M40 20 L56 46 H49 L60 64 H20 L31 46 H24Z" fill="#E7EFE6"/><rect x="37" y="64" width="6" height="10" fill="#E7EFE6"/></svg>`;
+// three made-up custom server emojis
+const EMO = [
+  `<svg class="emo" viewBox="0 0 32 32"><ellipse cx="16" cy="18" rx="9" ry="12" fill="#8A5A34"/><path d="M9 14h14M8 19h16M9 24h14M13 8v20M19 8v20" stroke="#5E3A1F" stroke-width="2"/><rect x="14" y="2" width="4" height="5" fill="#4E7D3A"/></svg>`,
+  `<svg class="emo" viewBox="0 0 32 32"><ellipse cx="16" cy="20" rx="13" ry="9" fill="#5FB35A"/><circle cx="10" cy="11" r="5" fill="#5FB35A"/><circle cx="22" cy="11" r="5" fill="#5FB35A"/><circle cx="10" cy="11" r="2.4" fill="#1C221E"/><circle cx="22" cy="11" r="2.4" fill="#1C221E"/><path d="M10 22 Q16 26 22 22" stroke="#1C221E" stroke-width="2" fill="none"/></svg>`,
+  `<svg class="emo" viewBox="0 0 32 32"><path d="M16 3 C22 11 24 15 22 21 C21 25 18 27 16 27 C13 27 10 25 10 21 C10 16 13 15 13 10 C15 13 16 13 16 3Z" fill="#F08A2C"/><path d="M16 15 C19 19 19 22 18 24 C17 25 15 25 14 24 C13 22 14 19 16 15Z" fill="#F7D24A"/><path d="M5 28 L27 24 M5 24 L27 28" stroke="#7A4A2A" stroke-width="3" stroke-linecap="round"/></svg>`,
+];
+
+const U = {
+  teo:  { name: 'teo',  color: '#9CC7E8', bg: '#3F6E95', i: 'T' },
+  sol:  { name: 'sol',  color: '#E9D27A', bg: '#8C7A2E', i: 'S' },
+  mira: { name: 'mira', color: '#E8A0C8', bg: '#9A4F7A', i: 'M' },
+  bot:  { name: 'Kaivor', color: '#F2F3F5', bot: true },
+};
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+// **bold**, `inline code`, #channel mention, @Role mention, [[k]] marked span
+const md = (s) => esc(s)
+  .replace(/\[\[(.+?)\]\]/g, '<span class="mk">$1<span class="ring"></span></span>')
+  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/`(.+?)`/g, '<span class="ic">$1</span>')
+  .replace(/(^|[\s>])#([a-z-]+)/g, '$1<span class="chm">#$2</span>')
+  .replace(/(^|[\s>])@(Artist)/g, '$1<span class="rlm">@$2</span>');
+
+// Kaivor's real success reply to `patchnotes channel #announcements` (<t:..:R> renders as "in 7 days")
+const OK = 'Weekly patch notes will go to #announcements, next in 7 days. `patchnotes preview` shows what they would say now, and `patchnotes post` posts them straight away.';
+
+// the weekly post, built the way buildPatchNotes + patchNotesEmbed build it
+const FIELDS = [
+  ['New channels', '[[#art-share]]'],
+  ['New roles', '[[@Artist]]'],
+  ['New emojis and stickers', 'EMOJI'],
+  ['Rules', 'New: **4. No spoilers**'],
+  ['New things to earn', 'New quests: [[**Chatterbox**]]. See them with `quest list`.'],
+  ['Coming up', '**Game night** Friday, December 18, 2026 at 8:00 PM'],
+  ['The week in numbers', '💬 4,812 messages (+18% on last week)<br>🎙️ 63 hours in voice (+5% on last week)<br>📥 27 joined · 📤 4 left · 1,203 members now'],
+];
+function notesEmbed() {
+  const fields = FIELDS.map(([n, v]) => `<div class="fn">${n}</div><div class="fv">${v === 'EMOJI' ? EMO.join('') : md(v).replace(/&lt;br>/g, '<br>')}</div>`).join('');
+  return `<div class="embed">
+    <div class="thumb">${ICON}</div>
+    <div class="et">Pine Hollow · patch notes</div>
+    <div class="ed">What changed from December 5, 2026 to December 12, 2026.</div>
+    ${fields}
+    <div class="ft">Today at 6:30 PM</div>
+  </div>`;
+}
+
+function msgHTML(m, i, arr) {
+  if (m.date) return `<div class="date">${m.date}</div>`;
+  const u = U[m.u];
+  const grouped = i > 0 && arr[i - 1].u === m.u && m.group;
+  const av = u.bot ? `<div class="av"><img src="../../assets/icon-512.png"></div>` : `<div class="av" style="background:${u.bg}">${u.i}</div>`;
+  const app = u.bot ? '<span class="app">APP</span>' : '';
+  let content;
+  if (m.notes) content = notesEmbed();
+  else if (m.ok) content = `<div class="embed ok">${CHECK}${md(m.ok)}</div>`;
+  else content = `<div class="text${m.cmd ? ' code' : ''}">${m.cmd ? esc(m.text) : md(m.text)}</div>`;
+  if (grouped) return `<div class="msg" style="padding-top:0"><div class="av" style="height:0"></div><div class="body">${content}</div></div>`;
+  return `<div class="msg">${av}<div class="body"><div class="meta"><span class="who" style="color:${u.color}">${u.name}</span>${app}<span class="time">${m.time}</span></div>${content}</div></div>`;
+}
+
+function renderChat(el, t, msgs, input, opt = {}) {
+  const shown = msgs.filter((m) => t >= m.at);
+  const newest = shown[shown.length - 1];
+  const ch = opt.channel || 'general';
+  const top = `<div class="top"><span class="hash">#</span><span class="name">${ch}</span><span class="topic">${opt.topic || ''}</span></div>`;
+  const bar = opt.noInput ? '' : `<div class="input"><span class="plus">+</span>${input && input.text !== undefined
+      ? `<span class="typed">${esc(input.text)}${input.caret ? '<span class="caret"></span>' : ''}</span>`
+      : `<span class="ph">Message #${ch}</span>`}
+      ${input && input.typing ? '<span class="typing"><b>Kaivor</b> is typing…</span>' : ''}</div>`;
+  el.innerHTML = `${top}<div class="list"><div class="stack">${shown.map(msgHTML).join('')}</div></div>${bar}`;
+  if (newest && newest.at > -0.5) {
+    const stack = el.querySelector('.stack');
+    const last = stack.lastElementChild;
+    const e = out4(p(t, newest.at, 0.22));
+    stack.style.transform = `translateY(${(1 - e) * last.offsetHeight}px)`;
+    last.style.opacity = String(e);
+  }
+  return el;
+}
+
+function lines(root, t, start, gap, sel = '.head .line > span') {
+  root.querySelectorAll(sel).forEach((s, i) => {
+    const e = out4(p(t, start + i * gap, 0.4));
+    s.style.transform = `translateY(${(1 - e) * 115}%)`;
+  });
+}
+function fade(el, t, a, d = 0.3, dy = 22) {
+  const q = out4(p(t, a, d));
+  el.style.opacity = String(q); el.style.transform = `translateY(${(1 - q) * dy}px)`;
+}
+
+// ---- content (times in seconds within the shot; one beat = 0.5167 s) ----
+const HQ = [B(0.75), B(2), B(3.25)];   // teo's three questions
+const HOOK = [
+  { u: 'mira', text: 'game night is friday, don’t forget', at: -1, time: 'Today at 6:14 PM' },
+  { u: 'sol', text: 'TEO IS BACK', at: -1, time: 'Today at 6:20 PM' },
+  { u: 'teo', text: 'hi!! ok since when is there #art-share', at: HQ[0], time: 'Today at 6:21 PM' },
+  { u: 'teo', text: 'and who are all the @Artist people', at: HQ[1], time: 'Today at 6:21 PM', group: true },
+  { u: 'teo', text: 'and what’s a quest???', at: HQ[2], time: 'Today at 6:22 PM', group: true },
+];
+
+const CMD = ',patchnotes channel #announcements';
+const A = { ty0: B(0.4), ty1: B(2.4), send: B(2.6), reply: B(3.6) };
+const ACTION = [
+  { date: 'December 5, 2026', at: -1 },
+  { u: 'teo', text: 'ok off on my trip, see you all in a week!', at: -1, time: '12/05/2026 5:58 PM' },
+  { u: 'sol', text: 'teo’s gone all week, he’ll miss everything', at: -1, time: '12/05/2026 6:10 PM' },
+  { u: 'mira', text: CMD, at: A.send, cmd: true, time: '12/05/2026 6:12 PM' },
+  { u: 'bot', ok: OK, at: A.reply, time: '12/05/2026 6:12 PM' },
+];
+
+const R = { post: B(0.2), m: [B(2.2), B(3.4), B(4.6)] };
+const RESULT = [
+  { date: 'December 12, 2026', at: -1 },
+  { u: 'bot', notes: true, at: R.post, time: 'Today at 6:30 PM' },
+];
+
+const S = [...document.querySelectorAll('.shot')];
+
+window.render = function (shot, f) {
+  const t = f / FPS;
+  S.forEach((s, i) => (s.style.display = i === shot ? 'block' : 'none'));
+  const sec = S[shot];
+  if (shot === 0) {
+    lines(sec, t, 0.0, 0.1, '#h0 .line > span');
+    lines(sec, t, B(4.75), 0.1, '#h0b .line > span');
+    renderChat(document.getElementById('chat0'), t, HOOK, undefined, { topic: 'hang out, say hi' });
+  } else if (shot === 1) {
+    lines(sec, t, 0.0, 0.08);
+    // the printout feeds up out of the slot in steps, like a printer advancing lines
+    const prog = p(t, 0.12, 1.25);
+    const steps = 9;
+    const k = Math.floor(prog * steps);
+    const frac = out4((prog * steps - k) / 0.6);
+    const feedH = ((Math.min(steps, k + (k < steps ? frac : 0))) / steps) * 820;
+    document.getElementById('feed1').style.clipPath = `inset(${820 - feedH}px 0 0 0)`;
+    document.getElementById('sheet1').style.transform = `translateY(${820 - feedH}px)`;
+    document.getElementById('light1').style.opacity = Math.floor(t * 8) % 2 ? '0.35' : '1';
+  } else if (shot === 2) {
+    lines(sec, t, 0.0, 0.12);
+    const n = Math.round(CMD.length * p(t, A.ty0, A.ty1 - A.ty0));
+    let input;
+    if (t >= A.ty0 && t < A.send) input = { text: CMD.slice(0, n), caret: true };
+    else if (t >= A.send && t < A.reply) input = { typing: true };
+    renderChat(document.getElementById('chat2'), t, ACTION, input, { channel: 'staff', topic: 'mods only' });
+  } else if (shot === 3) {
+    lines(sec, t, 0.0, 0.12);
+    const el = renderChat(document.getElementById('chat3'), t, RESULT, undefined, { channel: 'announcements', topic: 'news from the mods', noInput: true });
+    el.querySelectorAll('.mk .ring').forEach((r, i) => {
+      const e = out4(p(t, R.m[i], 0.25));
+      r.style.opacity = t >= R.m[i] ? '1' : '0';
+      r.style.transform = `scaleX(${0.5 + 0.5 * e})`;
+    });
+  } else if (shot === 4) {
+    lines(sec, t, -1, 0);   // hard cut onto the full headline
+    [...document.getElementById('strip4').children].forEach((r, i) => {
+      const a = 0.1 + i * B(0.5);
+      // each row prints left to right
+      const e = p(t, a, 0.16);
+      r.style.clipPath = `inset(0 ${(1 - e) * 100}% 0 0)`;
+    });
+    fade(document.getElementById('tag4'), t, B(4), 0.3, 16);
+    fade(document.getElementById('free4'), t, B(4.6), 0.3, 16);
+  } else if (shot === 5) {
+    const e = out4(p(t, 0, 0.45));
+    const logo = document.getElementById('logo5');
+    logo.style.opacity = String(e); logo.style.transform = `translateY(${(1 - e) * 40}px)`;
+    lines(sec, t, 0.12, 0.1);
+    fade(sec.querySelector('.kicker'), t, 0.08, 0.35, 16);
+    fade(document.getElementById('cmd5'), t, B(1.5), 0.35);
+    fade(document.getElementById('url5'), t, B(2.5), 0.35);
+    fade(document.getElementById('free5'), t, B(3.5), 0.35);
+  }
+};
+render(0, 0);
+</script>
+</body>
+</html>
